@@ -2,6 +2,7 @@ package com.loontail.network.core.signaling;
 
 import com.loontail.network.agent.test.Assert;
 import com.loontail.network.core.api.Dtos;
+import com.loontail.network.core.diag.TestLog;
 
 import java.net.http.WebSocket;
 import java.nio.ByteBuffer;
@@ -23,7 +24,8 @@ public final class SignalingClientTest {
 
     public static void run() {
         Recorder listener = new Recorder();
-        SignalingClient client = new SignalingClient("ws://localhost:0", () -> "token", listener);
+        SignalingClient client =
+                new SignalingClient("ws://localhost:0", () -> "token", listener, TestLog.NOOP);
         try {
             routesWellFormedEvents(client, listener);
             dropsMalformedEvents(client, listener);

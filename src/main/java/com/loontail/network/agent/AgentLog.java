@@ -1,5 +1,7 @@
 package com.loontail.network.agent;
 
+import com.loontail.network.core.diag.Log;
+
 import java.io.PrintStream;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -19,8 +21,12 @@ import java.time.format.DateTimeFormatter;
  * token, or any auth/session secret here — those values never reach a log call site
  * by construction (see {@link LaunchSession} and the core session manager, which
  * never expose tokens), and that invariant must be preserved.
+ *
+ * <p>Each category instance is the production adapter for the core-owned
+ * {@link Log} port (ADR-0006), so {@code net-core} services log through an
+ * interface instead of importing this class.
  */
-public final class AgentLog {
+public final class AgentLog implements Log {
 
     private static final String PREFIX = "[LoontailNetwork] ";
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
@@ -50,6 +56,7 @@ public final class AgentLog {
         this.category = category;
     }
 
+    @Override
     public void info(String message) {
         write(System.out, "INFO", message, null);
     }
@@ -58,6 +65,7 @@ public final class AgentLog {
         write(System.out, "WARN", message, null);
     }
 
+    @Override
     public void warn(String message, Throwable error) {
         write(System.out, "WARN", message, error);
     }
@@ -66,9 +74,17 @@ public final class AgentLog {
         write(System.err, "ERROR", message, error);
     }
 
+    @Override
     public void debug(String message) {
         if (DEBUG) {
             write(System.out, "DEBUG", message, null);
+        }
+    }
+
+    @Override
+    public void debug(String message, Throwable error) {
+        if (DEBUG) {
+            write(System.out, "DEBUG", message, error);
         }
     }
 

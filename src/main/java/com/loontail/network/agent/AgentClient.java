@@ -60,9 +60,10 @@ public final class AgentClient {
         this.ui = ui;
         this.bridge = bridge;
         this.background = mainThread;
-        this.network = LoontailNetwork.init(config, mainThread);
+        this.network = LoontailNetwork.init(config, mainThread, AgentLog.NETWORK, AgentLog.RELAY);
         AgentEventListener listener = new AgentEventListener(network, ui, this);
-        this.signaling = new SignalingClient(config.wsBaseUrl(), network.session()::token, listener);
+        this.signaling = new SignalingClient(
+                config.wsBaseUrl(), network.session()::token, listener, AgentLog.RELAY);
         instance = this;
     }
 

@@ -3,6 +3,7 @@ package com.loontail.network.core.presence;
 import com.loontail.network.agent.test.Assert;
 import com.loontail.network.core.api.Dtos;
 import com.loontail.network.core.api.NetworkApiClient;
+import com.loontail.network.core.diag.TestLog;
 import com.loontail.network.core.model.NetworkStatus;
 import com.loontail.network.core.session.NetworkSessionManager;
 
@@ -126,7 +127,7 @@ public final class PresenceServiceStateTest {
         RecordingApi api = new RecordingApi();
         FakeSession session = new FakeSession();
         session.authenticated = false;
-        PresenceService presence = new PresenceService(api, session);
+        PresenceService presence = new PresenceService(api, session, TestLog.NOOP);
         try {
             presence.setJoinable(true);
             Assert.isTrue(presence.isJoinable(), "setJoinable updates the local flag even unauthenticated");
@@ -175,7 +176,7 @@ public final class PresenceServiceStateTest {
     private static void withPresence(Scenario scenario) {
         RecordingApi api = new RecordingApi();
         FakeSession session = new FakeSession();
-        PresenceService presence = new PresenceService(api, session);
+        PresenceService presence = new PresenceService(api, session, TestLog.NOOP);
         try {
             scenario.run(api, session, presence);
         } finally {

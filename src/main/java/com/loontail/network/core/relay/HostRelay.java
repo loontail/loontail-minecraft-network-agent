@@ -1,5 +1,7 @@
 package com.loontail.network.core.relay;
 
+import com.loontail.network.core.diag.Log;
+
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.Socket;
@@ -23,16 +25,18 @@ public final class HostRelay {
     private final UUID relaySessionId;
     private final String sessionToken;
     private final int lanPort;
+    private final Log log;
 
     private volatile SocketWebSocketPump pump;
 
     public HostRelay(HttpClient httpClient, String wsBaseUrl, UUID relaySessionId,
-                     String sessionToken, int lanPort) {
+                     String sessionToken, int lanPort, Log log) {
         this.httpClient = httpClient;
         this.wsBaseUrl = wsBaseUrl;
         this.relaySessionId = relaySessionId;
         this.sessionToken = sessionToken;
         this.lanPort = lanPort;
+        this.log = log;
     }
 
     /** Connect to the local LAN world and bridge it to the relay. */
@@ -46,7 +50,7 @@ public final class HostRelay {
         }
 
         URI uri = URI.create(wsBaseUrl + "/relay/" + relaySessionId + "?role=host");
-        return SocketWebSocketPump.start(httpClient, uri, sessionToken, lanSocket)
+        return SocketWebSocketPump.start(httpClient, uri, sessionToken, lanSocket, log)
                 .thenAccept(started -> this.pump = started);
     }
 

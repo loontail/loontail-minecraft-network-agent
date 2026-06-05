@@ -1,6 +1,6 @@
 package com.loontail.network.core.relay;
 
-import com.loontail.network.agent.AgentLog;
+import com.loontail.network.core.diag.Log;
 
 import java.io.IOException;
 import java.net.InetAddress;
@@ -24,16 +24,18 @@ public final class GuestRelay {
     private final String wsBaseUrl;
     private final java.util.UUID relaySessionId;
     private final String ticketToken;
+    private final Log log;
 
     private volatile ServerSocket serverSocket;
     private volatile SocketWebSocketPump pump;
 
     public GuestRelay(HttpClient httpClient, String wsBaseUrl,
-                      java.util.UUID relaySessionId, String ticketToken) {
+                      java.util.UUID relaySessionId, String ticketToken, Log log) {
         this.httpClient = httpClient;
         this.wsBaseUrl = wsBaseUrl;
         this.relaySessionId = relaySessionId;
         this.ticketToken = ticketToken;
+        this.log = log;
     }
 
     /**
@@ -66,18 +68,18 @@ public final class GuestRelay {
             server.close();
 
             URI uri = URI.create(wsBaseUrl + "/relay/" + relaySessionId + "?role=guest");
-            SocketWebSocketPump.start(httpClient, uri, ticketToken, minecraftSocket)
+            SocketWebSocketPump.start(httpClient, uri, ticketToken, minecraftSocket, log)
                     .thenAccept(started -> {
                         this.pump = started;
-                        AgentLog.RELAY.info("Guest relay tunnel established");
+                        log.info("Guest relay tunnel established");
                     })
                     .exceptionally(error -> {
-                        AgentLog.RELAY.warn("Guest relay failed to connect", error);
+                        log.warn("Guest relay failed to connect", error);
                         closeQuietly(minecraftSocket);
                         return null;
                     });
         } catch (IOException ex) {
-            AgentLog.RELAY.debug("guest relay accept ended: " + ex);
+            log.debug("guest relay accept ended: " + ex);
         }
     }
 

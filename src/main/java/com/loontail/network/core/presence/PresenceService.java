@@ -2,11 +2,10 @@ package com.loontail.network.core.presence;
 
 import com.loontail.network.core.api.Dtos;
 import com.loontail.network.core.api.NetworkApiClient;
+import com.loontail.network.core.diag.Log;
 import com.loontail.network.core.model.NetworkStatus;
 import com.loontail.network.core.session.NetworkSessionManager;
 
-import java.lang.System.Logger;
-import java.lang.System.Logger.Level;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
@@ -19,7 +18,6 @@ import java.util.concurrent.TimeUnit;
  */
 public class PresenceService {
 
-    private static final Logger LOGGER = System.getLogger("loontail-network/presence");
     private static final long HEARTBEAT_INTERVAL_SECONDS = 20;
     /** Fixed per-world player cap; advertised on every openWorld so the world is
      *  always created (or healed via upsert) with the intended capacity. */
@@ -27,6 +25,7 @@ public class PresenceService {
 
     private final NetworkApiClient api;
     private final NetworkSessionManager session;
+    private final Log log;
     private final ScheduledExecutorService scheduler;
 
     private volatile UUID currentWorldSessionId;
@@ -34,9 +33,10 @@ public class PresenceService {
     private volatile int lanPort = -1;
     private volatile boolean joinable;
 
-    public PresenceService(NetworkApiClient api, NetworkSessionManager session) {
+    public PresenceService(NetworkApiClient api, NetworkSessionManager session, Log log) {
         this.api = api;
         this.session = session;
+        this.log = log;
         this.scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
             Thread thread = new Thread(runnable, "loontail-heartbeat");
             thread.setDaemon(true);
@@ -59,7 +59,7 @@ public class PresenceService {
             return;
         }
         api.heartbeat().exceptionally(error -> {
-            LOGGER.log(Level.DEBUG, "heartbeat failed", error);
+            log.debug("heartbeat failed", error);
             return null;
         });
     }
@@ -142,7 +142,7 @@ public class PresenceService {
 
     private <T> java.util.function.Function<Throwable, T> logFailure(String what) {
         return error -> {
-            LOGGER.log(Level.DEBUG, "presence call failed: " + what, error);
+            log.debug("presence call failed: " + what, error);
             return null;
         };
     }

@@ -2,6 +2,7 @@ package com.loontail.network.core;
 
 import com.loontail.network.core.api.Dtos;
 import com.loontail.network.core.api.NetworkApiClient;
+import com.loontail.network.core.diag.Log;
 import com.loontail.network.core.join.JoinService;
 import com.loontail.network.core.model.MinecraftSessionData;
 import com.loontail.network.core.presence.PresenceService;
@@ -27,19 +28,21 @@ public final class LoontailNetwork {
     private final RelayManager relay;
     private final JoinService join;
 
-    private LoontailNetwork(NetworkConfig config, MainThreadExecutor mainThread) {
+    private LoontailNetwork(NetworkConfig config, MainThreadExecutor mainThread,
+                            Log presenceLog, Log relayLog) {
         this.config = config;
         this.mainThread = mainThread;
         this.session = new NetworkSessionManager();
         this.api = new NetworkApiClient(config.httpBaseUrl(), session::token);
-        this.presence = new PresenceService(api, session);
-        this.relay = new RelayManager(config.wsBaseUrl(), session::token, presence::lanPort);
+        this.presence = new PresenceService(api, session, presenceLog);
+        this.relay = new RelayManager(config.wsBaseUrl(), session::token, presence::lanPort, relayLog);
         this.join = new JoinService(api, relay);
     }
 
     /** Build (or rebuild) the singleton for the given configuration. */
-    public static LoontailNetwork init(NetworkConfig config, MainThreadExecutor mainThread) {
-        LoontailNetwork created = new LoontailNetwork(config, mainThread);
+    public static LoontailNetwork init(NetworkConfig config, MainThreadExecutor mainThread,
+                                       Log presenceLog, Log relayLog) {
+        LoontailNetwork created = new LoontailNetwork(config, mainThread, presenceLog, relayLog);
         instance = created;
         return created;
     }

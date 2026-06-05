@@ -1,5 +1,7 @@
 package com.loontail.network.core.relay;
 
+import com.loontail.network.core.diag.Log;
+
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
@@ -20,6 +22,7 @@ public class RelayManager {
     private final String wsBaseUrl;
     private final Supplier<String> sessionTokenSupplier;
     private final IntSupplier lanPortSupplier;
+    private final Log log;
 
     // Host bridges (serving this player's world) and guest tunnels (this player
     // joining a friend) are tracked separately: leaving your own world must tear
@@ -29,10 +32,12 @@ public class RelayManager {
 
     public RelayManager(String wsBaseUrl,
                         Supplier<String> sessionTokenSupplier,
-                        IntSupplier lanPortSupplier) {
+                        IntSupplier lanPortSupplier,
+                        Log log) {
         this.wsBaseUrl = wsBaseUrl;
         this.sessionTokenSupplier = sessionTokenSupplier;
         this.lanPortSupplier = lanPortSupplier;
+        this.log = log;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
@@ -42,7 +47,7 @@ public class RelayManager {
      * Start a guest tunnel and return the local port to Direct Connect to.
      */
     public CompletableFuture<Integer> startGuest(UUID relaySessionId, String ticketToken) {
-        GuestRelay relay = new GuestRelay(httpClient, wsBaseUrl, relaySessionId, ticketToken);
+        GuestRelay relay = new GuestRelay(httpClient, wsBaseUrl, relaySessionId, ticketToken, log);
         return track(guestClosers, relay::close, relay.start());
     }
 
@@ -56,7 +61,7 @@ public class RelayManager {
                     new IllegalStateException("world is not open to LAN"));
         }
         String sessionToken = sessionTokenSupplier.get();
-        HostRelay relay = new HostRelay(httpClient, wsBaseUrl, relaySessionId, sessionToken, lanPort);
+        HostRelay relay = new HostRelay(httpClient, wsBaseUrl, relaySessionId, sessionToken, lanPort, log);
         return track(hostClosers, relay::close, relay.start());
     }
 

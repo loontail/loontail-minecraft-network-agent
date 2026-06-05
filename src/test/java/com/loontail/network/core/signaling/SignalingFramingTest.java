@@ -3,6 +3,7 @@ package com.loontail.network.core.signaling;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.loontail.network.core.api.Dtos;
+import com.loontail.network.core.diag.TestLog;
 
 import java.net.http.WebSocket;
 import java.nio.ByteBuffer;
@@ -39,7 +40,7 @@ class SignalingFramingTest {
     private final Recorder listener = new Recorder();
     private final WebSocket socket = new NoopSocket();
     private final SignalingClient client =
-            new SignalingClient("ws://localhost:0", () -> "token", listener);
+            new SignalingClient("ws://localhost:0", () -> "token", listener, TestLog.NOOP);
 
     @AfterEach
     void shutdown() {

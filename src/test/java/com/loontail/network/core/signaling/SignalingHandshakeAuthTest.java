@@ -2,6 +2,7 @@ package com.loontail.network.core.signaling;
 
 import com.loontail.network.agent.test.Assert;
 import com.loontail.network.core.api.Dtos;
+import com.loontail.network.core.diag.TestLog;
 import com.sun.net.httpserver.HttpServer;
 
 import java.net.InetAddress;
@@ -42,8 +43,8 @@ public final class SignalingHandshakeAuthTest {
         server.start();
 
         int port = server.getAddress().getPort();
-        SignalingClient client =
-                new SignalingClient("ws://127.0.0.1:" + port, () -> TOKEN, new NoopListener());
+        SignalingClient client = new SignalingClient(
+                "ws://127.0.0.1:" + port, () -> TOKEN, new NoopListener(), TestLog.NOOP);
         try {
             client.connect();
             Assert.isTrue(received.await(5, TimeUnit.SECONDS),

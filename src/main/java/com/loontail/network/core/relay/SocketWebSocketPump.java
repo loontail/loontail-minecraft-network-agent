@@ -1,6 +1,6 @@
 package com.loontail.network.core.relay;
 
-import com.loontail.network.agent.AgentLog;
+import com.loontail.network.core.diag.Log;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -24,11 +24,13 @@ public final class SocketWebSocketPump implements WebSocket.Listener {
     private static final int READ_BUFFER_SIZE = 16 * 1024;
 
     private final Socket socket;
+    private final Log log;
     private volatile WebSocket webSocket;
     private volatile boolean closed;
 
-    private SocketWebSocketPump(Socket socket) {
+    private SocketWebSocketPump(Socket socket, Log log) {
         this.socket = socket;
+        this.log = log;
     }
 
     /**
@@ -37,8 +39,8 @@ public final class SocketWebSocketPump implements WebSocket.Listener {
      * {@code socket}. Completes when the WebSocket handshake finishes.
      */
     public static CompletableFuture<SocketWebSocketPump> start(
-            HttpClient httpClient, URI uri, String authToken, Socket socket) {
-        SocketWebSocketPump pump = new SocketWebSocketPump(socket);
+            HttpClient httpClient, URI uri, String authToken, Socket socket, Log log) {
+        SocketWebSocketPump pump = new SocketWebSocketPump(socket, log);
         WebSocket.Builder builder = httpClient.newWebSocketBuilder();
         if (authToken != null && !authToken.isBlank()) {
             // Auth via the handshake Authorization header keeps the token out of the URL
@@ -54,8 +56,8 @@ public final class SocketWebSocketPump implements WebSocket.Listener {
 
     // why: test seam — bridge a prebuilt (in tests, fake) WebSocket onto a socket without a live
     // relay server, exercising the exact onOpen start path. No production caller; behavior-neutral.
-    static SocketWebSocketPump startWith(Socket socket, WebSocket webSocket) {
-        SocketWebSocketPump pump = new SocketWebSocketPump(socket);
+    static SocketWebSocketPump startWith(Socket socket, WebSocket webSocket, Log log) {
+        SocketWebSocketPump pump = new SocketWebSocketPump(socket, log);
         pump.onOpen(webSocket);
         return pump;
     }
@@ -92,7 +94,7 @@ public final class SocketWebSocketPump implements WebSocket.Listener {
 
     @Override
     public void onError(WebSocket webSocket, Throwable error) {
-        AgentLog.RELAY.warn("Relay tunnel error", error);
+        log.warn("Relay tunnel error", error);
         close();
     }
 
@@ -112,7 +114,7 @@ public final class SocketWebSocketPump implements WebSocket.Listener {
         } catch (IOException ex) {
             // Socket closed locally; fall through to teardown.
         } catch (RuntimeException ex) {
-            AgentLog.RELAY.debug("relay send failed: " + ex);
+            log.debug("relay send failed: " + ex);
         } finally {
             sendCloseQuietly();
             close();

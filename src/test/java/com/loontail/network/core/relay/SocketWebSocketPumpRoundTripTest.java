@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.loontail.network.core.diag.TestLog;
 import com.sun.net.httpserver.HttpServer;
 
 import java.io.IOException;
@@ -54,7 +55,8 @@ class SocketWebSocketPumpRoundTripTest {
         assertTimeout(Duration.ofSeconds(5), () -> {
             try (SocketPair pair = SocketPair.open()) {
                 FakeWebSocket ws = new FakeWebSocket();
-                SocketWebSocketPump pump = SocketWebSocketPump.startWith(pair.pumpSide(), ws);
+                SocketWebSocketPump pump =
+                        SocketWebSocketPump.startWith(pair.pumpSide(), ws, TestLog.NOOP);
                 try {
                     byte[] payload = "hello-over-the-relay".getBytes(StandardCharsets.UTF_8);
                     OutputStream peerOut = pair.peerSide().getOutputStream();
@@ -77,7 +79,8 @@ class SocketWebSocketPumpRoundTripTest {
         assertTimeout(Duration.ofSeconds(5), () -> {
             try (SocketPair pair = SocketPair.open()) {
                 FakeWebSocket ws = new FakeWebSocket();
-                SocketWebSocketPump pump = SocketWebSocketPump.startWith(pair.pumpSide(), ws);
+                SocketWebSocketPump pump =
+                        SocketWebSocketPump.startWith(pair.pumpSide(), ws, TestLog.NOOP);
                 try {
                     byte[] payload = "down-to-minecraft".getBytes(StandardCharsets.UTF_8);
                     pump.onBinary(ws, ByteBuffer.wrap(payload), true);
@@ -97,7 +100,8 @@ class SocketWebSocketPumpRoundTripTest {
         assertTimeout(Duration.ofSeconds(5), () -> {
             try (SocketPair pair = SocketPair.open()) {
                 FakeWebSocket ws = new FakeWebSocket();
-                SocketWebSocketPump pump = SocketWebSocketPump.startWith(pair.pumpSide(), ws);
+                SocketWebSocketPump pump =
+                        SocketWebSocketPump.startWith(pair.pumpSide(), ws, TestLog.NOOP);
 
                 pump.close();
                 pump.close();
@@ -133,7 +137,7 @@ class SocketWebSocketPumpRoundTripTest {
             int port = server.getAddress().getPort();
             URI uri = URI.create("ws://127.0.0.1:" + port + "/relay/session");
             try {
-                SocketWebSocketPump.start(httpClient, uri, token, socket);
+                SocketWebSocketPump.start(httpClient, uri, token, socket, TestLog.NOOP);
                 assertTrue(received.await(5, TimeUnit.SECONDS),
                         "the pump sends a WebSocket upgrade to the server");
                 assertEquals("Bearer " + token, authHeader.get(),

@@ -2,8 +2,8 @@ package com.loontail.network.core.signaling;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
-import com.loontail.network.agent.AgentLog;
 import com.loontail.network.core.api.Dtos;
+import com.loontail.network.core.diag.Log;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -32,6 +32,7 @@ public class SignalingClient implements WebSocket.Listener {
     private final String wsBaseUrl;
     private final Supplier<String> tokenSupplier;
     private final ServerEventListener listener;
+    private final Log log;
     private final Gson gson = new Gson();
     private final ScheduledExecutorService scheduler;
     private final StringBuilder messageBuffer = new StringBuilder();
@@ -42,10 +43,11 @@ public class SignalingClient implements WebSocket.Listener {
     private volatile long reconnectDelaySeconds = RECONNECT_BASE_SECONDS;
 
     public SignalingClient(String wsBaseUrl, Supplier<String> tokenSupplier,
-                           ServerEventListener listener) {
+                           ServerEventListener listener, Log log) {
         this.wsBaseUrl = wsBaseUrl;
         this.tokenSupplier = tokenSupplier;
         this.listener = listener;
+        this.log = log;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
@@ -84,7 +86,7 @@ public class SignalingClient implements WebSocket.Listener {
                 .buildAsync(uri, this)
                 .whenComplete((ws, error) -> {
                     if (error != null) {
-                        AgentLog.RELAY.warn("Signaling connect failed; will retry", error);
+                        log.warn("Signaling connect failed; will retry", error);
                         scheduleReconnect();
                     } else {
                         this.webSocket = ws;
@@ -119,14 +121,14 @@ public class SignalingClient implements WebSocket.Listener {
     public void onOpen(WebSocket webSocket) {
         this.webSocket = webSocket;
         reconnectDelaySeconds = RECONNECT_BASE_SECONDS;
-        AgentLog.RELAY.info("Signaling connected");
+        log.info("Signaling connected");
         webSocket.request(1);
     }
 
     @Override
     public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
         if (messageBuffer.length() + data.length() > MAX_MESSAGE_CHARS) {
-            AgentLog.RELAY.debug("signaling message exceeded " + MAX_MESSAGE_CHARS
+            log.debug("signaling message exceeded " + MAX_MESSAGE_CHARS
                     + " chars; dropping it");
             messageBuffer.setLength(0);
             webSocket.request(1);
@@ -144,14 +146,14 @@ public class SignalingClient implements WebSocket.Listener {
 
     @Override
     public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
-        AgentLog.RELAY.debug("Signaling closed (" + statusCode + "); reconnecting");
+        log.debug("Signaling closed (" + statusCode + "); reconnecting");
         scheduleReconnect();
         return null;
     }
 
     @Override
     public void onError(WebSocket webSocket, Throwable error) {
-        AgentLog.RELAY.debug("Signaling socket error: " + error);
+        log.debug("Signaling socket error: " + error);
         scheduleReconnect();
     }
 
@@ -189,10 +191,10 @@ public class SignalingClient implements WebSocket.Listener {
                 case "presenceUpdate" -> listener.onPresenceUpdate(uuid(event, "userId"));
                 case "worldPolicyChanged" -> listener.onWorldPolicyChanged(
                         uuid(event, "worldSessionId"), event.get("invitePolicy").getAsString());
-                default -> AgentLog.RELAY.debug("unknown signaling event: " + event.get("type"));
+                default -> log.debug("unknown signaling event: " + event.get("type"));
             }
         } catch (RuntimeException ex) {
-            AgentLog.RELAY.debug("failed to handle signaling event: " + ex);
+            log.debug("failed to handle signaling event: " + ex);
         }
     }
 
