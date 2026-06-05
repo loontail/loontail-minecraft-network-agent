@@ -34,6 +34,19 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'build.gradle') }}
           restore-keys: gradle-${{ runner.os }}-
 
+      - name: Dependency law (core imports nothing from agent) (W4-T02)
+        shell: bash
+        run: |
+          # Fail if net-core imports anything from the agent package (ADR-0006).
+          VIOLATIONS=$(grep -rn 'import com\.loontail\.network\.agent' \
+            src/main/java/com/loontail/network/core/ || true)
+          if [ -n "$VIOLATIONS" ]; then
+            echo "ERROR: core must not import from the agent package:"
+            echo "$VIOLATIONS"
+            exit 1
+          fi
+          echo "OK: core imports nothing from agent."
+
       - name: Build and test
         run: ./gradlew build test --no-daemon --console=plain
 
