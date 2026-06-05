@@ -43,6 +43,12 @@ public record MemberBinding(MemberRef ref, FeatureGroup group, MemberKind kind,
         return new MemberBinding(ref, group, MemberKind.FIELD, ownerMojClass, fieldName, true);
     }
 
+    /** A field whose name survives obfuscation (looked up literally, not mapped). */
+    public static MemberBinding unmappedField(MemberRef ref, FeatureGroup group, String ownerMojClass,
+                                              String fieldName) {
+        return new MemberBinding(ref, group, MemberKind.FIELD, ownerMojClass, fieldName, false);
+    }
+
     public static MemberBinding constructor(MemberRef ref, FeatureGroup group, String ownerMojClass,
                                             String signature) {
         return new MemberBinding(ref, group, MemberKind.CONSTRUCTOR, ownerMojClass, signature, true);

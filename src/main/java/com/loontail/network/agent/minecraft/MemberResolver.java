@@ -119,7 +119,9 @@ final class MemberResolver {
 
     private Field resolveField(MemberBinding binding) throws ReflectiveOperationException {
         Class<?> owner = resolveClass(binding.ownerMojClass());
-        String runtimeName = mappings.obfField(binding.ownerMojClass(), binding.signature());
+        String runtimeName = binding.mapped()
+                ? mappings.obfField(binding.ownerMojClass(), binding.signature())
+                : memberName(binding.signature());
         for (Class<?> type = owner; type != null; type = type.getSuperclass()) {
             try {
                 Field field = type.getDeclaredField(runtimeName);
