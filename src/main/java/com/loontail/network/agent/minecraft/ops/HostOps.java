@@ -5,6 +5,7 @@ import com.loontail.network.agent.minecraft.MinecraftBindings;
 import com.loontail.network.agent.minecraft.version.Capability;
 import com.loontail.network.agent.minecraft.version.MemberRef;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -19,13 +20,41 @@ import java.util.UUID;
  * isolate failures in their own {@code catch(Throwable)}. Era-branches on
  * {@link MemberRef#PLAYER_NAME_AND_ID} ({@code has(...)}) between the 1.21.9+ {@code NameAndId}
  * operator principal and the older authlib {@code GameProfile}.
+ *
+ * <p>The mutating writers ({@link #setCheatsAllowed}, {@link #setPlayerOp}, {@link #kickPlayer})
+ * are invoked from the render-thread click handlers but touch live {@code PlayerList} state, so
+ * they marshal the lookup-and-mutate onto the integrated server's OWN event loop via
+ * {@code MinecraftServer.execute(Runnable)} (audit mc-bridge#39). The roster read
+ * ({@link #worldPlayers}) stays a best-effort cached snapshot read once per render pass.
  */
 public final class HostOps {
 
     private final MinecraftBindings bindings;
+    // why: MinecraftServer extends BlockableEventLoop (an Executor); execute(Runnable) is
+    // unmapped and survives obfuscation. Resolved off the live server class once and cached so
+    // the per-write reflective lookup isn't repeated; best-effort like the rest of this adapter.
+    private volatile Method serverExecute;
 
     public HostOps(MinecraftBindings bindings) {
         this.bindings = bindings;
+    }
+
+    /**
+     * Run {@code task} on the integrated server's own thread (its event loop), so a write to live
+     * server state never races the tick from the render thread. Best-effort: if the executor can't
+     * be resolved or rejects the task, the write silently no-ops (the adapter's standing contract).
+     */
+    private void runOnServerThread(Object server, Runnable task) {
+        try {
+            Method execute = serverExecute;
+            if (execute == null) {
+                execute = server.getClass().getMethod("execute", Runnable.class);
+                serverExecute = execute;
+            }
+            execute.invoke(server, task);
+        } catch (Throwable failure) {
+            AgentLog.RUNTIME.debug("could not marshal onto the server thread: " + failure);
+        }
     }
 
     /** The local integrated (singleplayer) server, or {@code null}. */
@@ -75,8 +104,13 @@ public final class HostOps {
      * The players currently connected to the integrated server, as
      * {@code {name, uuid, op}} triples ({@code op} is {@code "1"} when the player is a
      * world operator, else {@code "0"}). Best-effort and silent: returns an empty list
-     * if the world isn't hosting or the server can't be read. Snapshots the player list
-     * to avoid a concurrent modification on the server thread.
+     * if the world isn't hosting or the server can't be read.
+     *
+     * <p>This is a best-effort cached snapshot the overlay reads once per render pass: it copies
+     * the player list ({@code new ArrayList<>(list)}) so iterating it can't hit a concurrent
+     * modification from the server thread. The read itself is unsynchronized (a stale frame is
+     * harmless); the mutating op/kick/cheats writes, by contrast, are marshalled onto the server
+     * thread (see {@link #runOnServerThread}).
      */
     public List<String[]> worldPlayers(Object server) {
         List<String[]> players = new ArrayList<>();
@@ -131,32 +165,39 @@ public final class HostOps {
         }
     }
 
-    /** Toggle the vanilla "Allow Cheats" flag for the hosted world (best-effort). */
+    /** Toggle the vanilla "Allow Cheats" flag for the hosted world (best-effort, server thread). */
     public void setCheatsAllowed(Object server, boolean allow) {
         if (server == null || !bindings.supports(Capability.WORLD_HOSTING)) {
             return;
         }
-        try {
-            Object playerList = bindings.method(MemberRef.SERVER_PLAYER_LIST).invoke(server);
-            bindings.method(MemberRef.PLAYER_LIST_SET_ALLOW_COMMANDS).invoke(playerList, allow);
-        } catch (Throwable failure) {
-            AgentLog.RUNTIME.debug("setCheatsAllowed failed: " + failure);
-        }
+        runOnServerThread(server, () -> {
+            try {
+                Object playerList = bindings.method(MemberRef.SERVER_PLAYER_LIST).invoke(server);
+                bindings.method(MemberRef.PLAYER_LIST_SET_ALLOW_COMMANDS).invoke(playerList, allow);
+            } catch (Throwable failure) {
+                AgentLog.RUNTIME.debug("setCheatsAllowed failed: " + failure);
+            }
+        });
     }
 
-    /** Grant or revoke operator status for a single connected player (best-effort). */
+    /** Grant or revoke operator status for a single connected player (best-effort, server thread). */
     public void setPlayerOp(Object server, String uuid, boolean op) {
-        Object player = serverPlayer(server, uuid);
-        if (player == null) {
+        if (server == null || uuid == null || !bindings.supports(Capability.WORLD_HOSTING)) {
             return;
         }
-        try {
-            Object playerList = bindings.method(MemberRef.SERVER_PLAYER_LIST).invoke(server);
-            bindings.method(op ? MemberRef.PLAYER_LIST_OP : MemberRef.PLAYER_LIST_DEOP)
-                    .invoke(playerList, opPrincipal(player));
-        } catch (Throwable failure) {
-            AgentLog.RUNTIME.debug("setPlayerOp failed: " + failure);
-        }
+        runOnServerThread(server, () -> {
+            Object player = serverPlayer(server, uuid);
+            if (player == null) {
+                return;
+            }
+            try {
+                Object playerList = bindings.method(MemberRef.SERVER_PLAYER_LIST).invoke(server);
+                bindings.method(op ? MemberRef.PLAYER_LIST_OP : MemberRef.PLAYER_LIST_DEOP)
+                        .invoke(playerList, opPrincipal(player));
+            } catch (Throwable failure) {
+                AgentLog.RUNTIME.debug("setPlayerOp failed: " + failure);
+            }
+        });
     }
 
     /**
@@ -171,20 +212,25 @@ public final class HostOps {
                 : bindings.method(MemberRef.PLAYER_GAME_PROFILE).invoke(player);
     }
 
-    /** Disconnect a single connected player from the hosted world (best-effort). */
+    /** Disconnect a single connected player from the hosted world (best-effort, server thread). */
     public void kickPlayer(Object server, String uuid, String reason) {
-        Object player = serverPlayer(server, uuid);
-        if (player == null) {
+        if (server == null || uuid == null || !bindings.supports(Capability.WORLD_HOSTING)) {
             return;
         }
-        try {
-            Object connection = bindings.field(MemberRef.SERVER_PLAYER_CONNECTION).get(player);
-            Object message = bindings.method(MemberRef.COMPONENT_LITERAL)
-                    .invoke(null, reason == null ? "" : reason);
-            bindings.method(MemberRef.CONNECTION_DISCONNECT).invoke(connection, message);
-        } catch (Throwable failure) {
-            AgentLog.RUNTIME.debug("kickPlayer failed: " + failure);
-        }
+        runOnServerThread(server, () -> {
+            Object player = serverPlayer(server, uuid);
+            if (player == null) {
+                return;
+            }
+            try {
+                Object connection = bindings.field(MemberRef.SERVER_PLAYER_CONNECTION).get(player);
+                Object message = bindings.method(MemberRef.COMPONENT_LITERAL)
+                        .invoke(null, reason == null ? "" : reason);
+                bindings.method(MemberRef.CONNECTION_DISCONNECT).invoke(connection, message);
+            } catch (Throwable failure) {
+                AgentLog.RUNTIME.debug("kickPlayer failed: " + failure);
+            }
+        });
     }
 
     /** The connected {@code ServerPlayer} for {@code uuid}, or {@code null}. */
