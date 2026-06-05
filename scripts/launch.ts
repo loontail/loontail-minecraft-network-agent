@@ -27,6 +27,7 @@ import {
   asMinecraftVersionId,
 } from '@loontail/minecraft-kit';
 import { agentJvmArgs, findAgentJar } from './lib/agent.js';
+import { HELP_TEXT, type LaunchArgs, parseLaunchArgs } from './lib/args.js';
 import { resolveClientNames } from './lib/identities.js';
 import {
   baseDirFor,
@@ -37,70 +38,6 @@ import {
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const AGENT_DIR = path.resolve(SCRIPT_DIR, '..');
-
-type Options = {
-  version: string;
-  service: string;
-  base?: string;
-  mem: number;
-  timeout: number;
-  lang?: string;
-  dryRun: boolean;
-  names: string[];
-  clients?: number;
-};
-
-const requireValue = (argv: readonly string[], index: number, flag: string): string => {
-  const value = argv[index];
-  if (value === undefined) throw new Error(`Missing value for ${flag}`);
-  return value;
-};
-
-const parseArgs = (argv: readonly string[]): Options => {
-  const options: Options = {
-    version: '1.21.4',
-    service: process.env.LOONTAIL_NETWORK_SERVICE_URL ?? 'http://localhost:8080',
-    mem: 2048,
-    timeout: 0,
-    dryRun: false,
-    names: [],
-  };
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg === undefined) continue;
-    switch (arg) {
-      case '--version':
-      case '--mc':
-        options.version = requireValue(argv, ++i, arg);
-        break;
-      case '--service':
-        options.service = requireValue(argv, ++i, arg);
-        break;
-      case '--base':
-        options.base = path.resolve(requireValue(argv, ++i, arg));
-        break;
-      case '--mem':
-        options.mem = Number(requireValue(argv, ++i, arg));
-        break;
-      case '--timeout':
-        options.timeout = Number(requireValue(argv, ++i, arg));
-        break;
-      case '--lang':
-        options.lang = requireValue(argv, ++i, arg);
-        break;
-      case '--clients':
-        options.clients = Number(requireValue(argv, ++i, arg));
-        break;
-      case '--dry-run':
-        options.dryRun = true;
-        break;
-      default:
-        if (arg.startsWith('--')) throw new Error(`Unknown flag: ${arg}`);
-        options.names.push(arg);
-    }
-  }
-  return options;
-};
 
 const quoteCommand = (parts: readonly string[]): string =>
   parts.map((part) => (/\s/.test(part) ? `"${part}"` : part)).join(' ');
@@ -119,11 +56,16 @@ const onClientEvent = (name: string, event: ProgressEvent): void => {
 };
 
 const main = async (): Promise<void> => {
-  const options = parseArgs(process.argv.slice(2));
+  const parsed = parseLaunchArgs(process.argv.slice(2));
+  if (parsed.kind === 'help') {
+    console.log(HELP_TEXT);
+    return;
+  }
+  const options: LaunchArgs = parsed.args;
   const { version } = options;
   const names = resolveClientNames(options.names, options.clients);
   const agentJar = findAgentJar(AGENT_DIR);
-  const baseDir = options.base ?? baseDirFor(AGENT_DIR, version);
+  const baseDir = options.base ? path.resolve(options.base) : baseDirFor(AGENT_DIR, version);
   const extraJvmArgs = agentJvmArgs({
     jar: agentJar,
     serviceUrl: options.service,
