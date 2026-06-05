@@ -12,6 +12,10 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Pins the host world-session state machine that gates relay/advertising. Uses a
@@ -35,6 +39,7 @@ public final class PresenceServiceStateTest {
         closeWorldClearsState();
         unauthenticatedSkipsRemoteCalls();
         unauthenticatedWhileHostingSkipsRemoteCalls();
+        doubleStartSchedulesExactlyOneHeartbeat();
     }
 
     private static void initialStateIsNotHosting() {
@@ -168,6 +173,26 @@ public final class PresenceServiceStateTest {
                     "the auth guard blocks closeWorld's remote call though a world was open");
             Assert.isFalse(presence.isHostingWorld(), "closeWorld still clears local state when unauthenticated");
         });
+    }
+
+    /**
+     * A repeat {@code start()} (a re-run bootstrap) must NOT stack a second heartbeat schedule:
+     * the {@code AtomicBoolean} single-shot guard means exactly one {@code scheduleAtFixedRate}
+     * happens however many times {@code start()} is called (audit core-root#16).
+     */
+    private static void doubleStartSchedulesExactlyOneHeartbeat() {
+        CountingScheduler scheduler = new CountingScheduler();
+        PresenceService presence =
+                new PresenceService(new RecordingApi(), new FakeSession(), TestLog.NOOP, scheduler);
+        try {
+            presence.start();
+            presence.start();
+            Assert.equals(1, scheduler.fixedRateSchedules.get(),
+                    "a second start() does not schedule a second heartbeat");
+        } finally {
+            presence.shutdown();
+            scheduler.shutdownNow();
+        }
     }
 
     // --- fixtures ---------------------------------------------------------
@@ -376,6 +401,26 @@ public final class PresenceServiceStateTest {
         @Override
         public boolean isAuthenticated() {
             return authenticated;
+        }
+    }
+
+    /** A real scheduler that counts {@code scheduleAtFixedRate} calls — pins the single-shot start. */
+    private static final class CountingScheduler extends ScheduledThreadPoolExecutor {
+        final AtomicInteger fixedRateSchedules = new AtomicInteger();
+
+        CountingScheduler() {
+            super(1, runnable -> {
+                Thread thread = new Thread(runnable, "test-scheduler");
+                thread.setDaemon(true);
+                return thread;
+            });
+        }
+
+        @Override
+        public ScheduledFuture<?> scheduleAtFixedRate(
+                Runnable command, long initialDelay, long period, TimeUnit unit) {
+            fixedRateSchedules.incrementAndGet();
+            return super.scheduleAtFixedRate(command, initialDelay, period, unit);
         }
     }
 }

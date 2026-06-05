@@ -11,6 +11,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Owns presence: a periodic heartbeat and the host's world-session lifecycle.
@@ -28,6 +29,7 @@ public class PresenceService {
     private final Log log;
     private final ScheduledExecutorService scheduler;
 
+    private final AtomicBoolean started = new AtomicBoolean(false);
     private volatile ScheduledFuture<?> heartbeat;
     private volatile UUID currentWorldSessionId;
     private volatile Dtos.WorldSessionDto currentWorld;
@@ -42,8 +44,14 @@ public class PresenceService {
         this.scheduler = scheduler;
     }
 
-    /** Begin the periodic heartbeat. Safe to call once after bootstrap. */
+    /**
+     * Begin the periodic heartbeat. Single-shot: a repeat call is a no-op, so a re-run bootstrap
+     * cannot stack duplicate heartbeat schedules (audit core-root#16).
+     */
     public void start() {
+        if (!started.compareAndSet(false, true)) {
+            return;
+        }
         heartbeat = scheduler.scheduleAtFixedRate(this::sendHeartbeat,
                 HEARTBEAT_INTERVAL_SECONDS, HEARTBEAT_INTERVAL_SECONDS, TimeUnit.SECONDS);
     }
@@ -76,7 +84,7 @@ public class PresenceService {
     public CompletableFuture<UUID> openWorld(boolean joinable, int lanPort) {
         this.lanPort = lanPort;
         this.joinable = joinable;
-        NetworkStatus status = joinable ? NetworkStatus.JOINABLE : NetworkStatus.IN_WORLD;
+        NetworkStatus status = statusFor(joinable);
         return api.createWorldSession(MAX_PLAYERS_PER_WORLD).thenCompose(world -> {
             currentWorldSessionId = world.id();
             currentWorld = world;
@@ -111,8 +119,7 @@ public class PresenceService {
         if (worldId == null || !session.isAuthenticated()) {
             return;
         }
-        NetworkStatus status = joinable ? NetworkStatus.JOINABLE : NetworkStatus.IN_WORLD;
-        api.setStatus(status, worldId).exceptionally(logFailure("setStatus world"));
+        api.setStatus(statusFor(joinable), worldId).exceptionally(logFailure("setStatus world"));
     }
 
     /** Close the host's world session and return to online. */
@@ -141,6 +148,10 @@ public class PresenceService {
 
     public int lanPort() {
         return lanPort;
+    }
+
+    private static NetworkStatus statusFor(boolean joinable) {
+        return joinable ? NetworkStatus.JOINABLE : NetworkStatus.IN_WORLD;
     }
 
     private <T> java.util.function.Function<Throwable, T> logFailure(String what) {
