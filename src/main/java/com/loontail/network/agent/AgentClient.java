@@ -9,6 +9,7 @@ import com.loontail.network.core.api.Dtos;
 import com.loontail.network.core.signaling.SignalingClient;
 
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The agent-native orchestrator — the equivalent of the mod's
@@ -40,9 +41,8 @@ public final class AgentClient {
     private final SignalingClient signaling;
     private final BackgroundExecutor background;
 
-    private volatile boolean running;
-    private volatile boolean bootstrapped;
-    private volatile boolean bootstrapInProgress;
+    private volatile Lifecycle lifecycle;
+    private final AtomicBoolean bootstrapInProgress = new AtomicBoolean(false);
 
     private volatile int advertisedLanPort = -1;
     private volatile boolean autoLanAttempted;
@@ -79,70 +79,45 @@ public final class AgentClient {
 
     // --- Lifecycle ---------------------------------------------------------
 
-    public void start() {
-        running = true;
-        Thread bootstrap = new Thread(this::bootstrapLoop, "loontail-bootstrap");
-        bootstrap.setDaemon(true);
-        bootstrap.start();
-        Runtime.getRuntime().addShutdownHook(new Thread(this::shutdown, "loontail-shutdown"));
+    /** Wire the {@link Lifecycle} that drives this orchestrator's bootstrap loop + shutdown. */
+    public void attachLifecycle(Lifecycle lifecycle) {
+        this.lifecycle = lifecycle;
     }
 
-    private void bootstrapLoop() {
-        int attempts = 0;
-        while (running && !bootstrapped) {
-            try {
-                attemptBootstrap();
-            } catch (RuntimeException failure) {
-                AgentLog.SESSION.warn("bootstrap attempt threw", failure);
-            }
-            // Exponential backoff (5s → 40s) so a permanently-unreachable service
-            // does not spam the log every few seconds.
-            sleep(backoffMillis(++attempts));
-        }
+    /** The signaling client, for the composition root's ordered teardown. */
+    public SignalingClient signaling() {
+        return signaling;
     }
 
-    private static long backoffMillis(int attempts) {
-        return Math.min(40_000L, 5_000L * (1L << Math.min(attempts - 1, 3)));
-    }
-
-    private void attemptBootstrap() {
-        if (bootstrapped || bootstrapInProgress) {
+    /**
+     * One bootstrap attempt, driven by the {@link Lifecycle} retry loop. Reads the launch session;
+     * if an identity is present, bootstraps against the service and, on success, marks the
+     * lifecycle bootstrapped (which stops the loop), connects signaling and refreshes the UI.
+     */
+    public void attemptBootstrap() {
+        if (lifecycle.isBootstrapped() || !bootstrapInProgress.compareAndSet(false, true)) {
             return;
         }
         LaunchSession.Result launch = LaunchSession.read();
         if (!launch.hasIdentity()) {
+            bootstrapInProgress.set(false);
             return; // session not available yet (still on the launcher/handshake)
         }
-        bootstrapInProgress = true;
         ui.onConnecting();
         String version = launch.minecraftVersion() != null ? launch.minecraftVersion() : "unknown";
         runtime.bootstrap(launch.session(), version, "agent").whenComplete((response, error) -> {
-            bootstrapInProgress = false;
+            bootstrapInProgress.set(false);
             if (error != null || response == null) {
                 AgentLog.SESSION.warn("Bootstrap failed; will retry", error);
                 return;
             }
-            bootstrapped = true;
+            lifecycle.markBootstrapped();
             AgentLog.SESSION.info("Bootstrapped against the network service");
             signaling.connect();
             ui.onConnected(response.user().username());
             ui.toast(Lang.t("loontail.network.toast.connected"), response.user().username());
             ui.refresh();
         });
-    }
-
-    private void shutdown() {
-        running = false;
-        try {
-            if (runtime.presence().isHostingWorld()) {
-                runtime.presence().closeWorld();
-            }
-            runtime.relay().closeAll();
-            runtime.presence().shutdown();
-            signaling.disconnect();
-        } catch (RuntimeException failure) {
-            AgentLog.SESSION.debug("shutdown cleanup error: " + failure);
-        }
     }
 
     // --- Hosting (driven by Minecraft.tick, 1:1 with the mod's client tick) -
@@ -169,7 +144,7 @@ public final class AgentClient {
                 autoOpenToLan(server, client);
             }
 
-            if (bootstrapped) {
+            if (lifecycle != null && lifecycle.isBootstrapped()) {
                 syncWorldAdvertisement(server);
             }
             tickFailureStreak = 0;
@@ -375,14 +350,6 @@ public final class AgentClient {
     public void onJoinedWorldPolicyChanged(UUID worldSessionId, String invitePolicy) {
         if (worldSessionId != null && worldSessionId.equals(joinedWorldSessionId)) {
             joinedWorldAllowsFoF = "friends_of_friends".equals(invitePolicy);
-        }
-    }
-
-    private static void sleep(long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
         }
     }
 }

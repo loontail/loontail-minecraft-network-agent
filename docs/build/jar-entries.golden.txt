@@ -11,6 +11,7 @@ com/loontail/network/agent/AgentSettings.class
 com/loontail/network/agent/Lang.class
 com/loontail/network/agent/LaunchSession$Result.class
 com/loontail/network/agent/LaunchSession.class
+com/loontail/network/agent/Lifecycle.class
 com/loontail/network/agent/LoontailNetworkAgent$Setup.class
 com/loontail/network/agent/LoontailNetworkAgent.class
 com/loontail/network/agent/minecraft/
@@ -386,6 +387,7 @@ com/loontail/network/core/model/MinecraftSessionData.class
 com/loontail/network/core/model/NetworkStatus.class
 com/loontail/network/core/NetworkConfig.class
 com/loontail/network/core/presence/
+com/loontail/network/core/presence/PresenceService$HostWorld.class
 com/loontail/network/core/presence/PresenceService.class
 com/loontail/network/core/relay/
 com/loontail/network/core/relay/GuestRelay.class

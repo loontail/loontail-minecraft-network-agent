@@ -24,6 +24,8 @@ import java.lang.instrument.Instrumentation;
 import java.net.http.HttpClient;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 
@@ -157,12 +159,39 @@ public final class LoontailNetworkAgent {
             NetworkConfig config = settings.networkConfig();
             AgentLog.AGENT.info("Service URL: " + config.httpBaseUrl());
             AgentRuntime runtime = buildRuntime(settings);
-            AgentClient client = new AgentClient(runtime, backgroundExecutor(), setup.ui(), setup.bridge());
-            client.start();
+            ExecutorService background = backgroundExecutor();
+            AgentClient client = new AgentClient(runtime, background::execute, setup.ui(), setup.bridge());
+            Lifecycle lifecycle = new Lifecycle(client::attemptBootstrap,
+                    teardownSteps(runtime, client, background),
+                    Runtime.getRuntime()::addShutdownHook);
+            client.attachLifecycle(lifecycle);
+            lifecycle.start();
             AgentLog.AGENT.info("Loontail Minecraft Network agent ready");
         } catch (Throwable failure) {
             AgentLog.AGENT.error("agent initialization failed (Minecraft will continue normally)", failure);
         }
+    }
+
+    /**
+     * The ordered graceful-teardown the shutdown hook runs: close the hosted world, close all
+     * relays, stop presence and shut the shared scheduler down two-phase, disconnect signaling,
+     * then shut the background executor down two-phase. Never {@link System#exit} (ADR-0008).
+     */
+    private static List<Runnable> teardownSteps(AgentRuntime runtime, AgentClient client,
+                                                ExecutorService background) {
+        return List.of(
+                () -> {
+                    if (runtime.presence().isHostingWorld()) {
+                        runtime.presence().closeWorld();
+                    }
+                },
+                () -> runtime.relay().closeAll(),
+                () -> {
+                    runtime.presence().shutdown();
+                    Lifecycle.shutdownGracefully(runtime.scheduler());
+                },
+                () -> client.signaling().disconnect(),
+                () -> Lifecycle.shutdownGracefully(background));
     }
 
     private static AgentRuntime buildRuntime(AgentSettings settings) {
@@ -187,12 +216,11 @@ public final class LoontailNetworkAgent {
         return new AgentRuntime(settings, httpClient, scheduler, session, api, presence, relay, join);
     }
 
-    private static BackgroundExecutor backgroundExecutor() {
-        var executor = Executors.newSingleThreadExecutor(runnable -> {
+    private static ExecutorService backgroundExecutor() {
+        return Executors.newSingleThreadExecutor(runnable -> {
             Thread thread = new Thread(runnable, "loontail-core");
             thread.setDaemon(true);
             return thread;
         });
-        return executor::execute;
     }
 }
