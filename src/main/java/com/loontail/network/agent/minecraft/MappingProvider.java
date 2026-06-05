@@ -30,6 +30,15 @@ import java.util.Set;
  * name-translation table lives in {@link MappingTable}. If the mappings cannot be
  * obtained or parsed, callers fall back to a logging-only UI (never a window) — see
  * {@code LoontailNetworkAgent}.
+ *
+ * <p><strong>Premain is non-blocking (ADR-0013).</strong> The agent's premain thread
+ * must never wait on an unbounded mappings download (audit agent-runtime#19), so it
+ * calls {@link #loadCached} — which only ever reads an already-cached {@code client.txt}
+ * or builds the {@link MappingSource.IdentityRuntime IdentityRuntime} table, never the
+ * network — and, on a cold cache, kicks {@link #prefetch} on a background daemon thread
+ * to fill the cache for the next launch. The integrity-checked download itself (SHA-1 +
+ * size verification, atomic write, HTTPS-only, redirect following — W4-T10) is shared by
+ * {@link #load} and {@link #prefetch}; only {@code loadCached} omits it.
  */
 public final class MappingProvider {
 
@@ -52,11 +61,72 @@ public final class MappingProvider {
      * yield a usable table; a missing-metadata/download/parse failure returns a
      * {@code null} table so the caller drops to safe-mode (never identity).
      *
+     * <p>This is the download-capable path: on a cold cache it performs the synchronous
+     * integrity-checked download. It must NOT run on the premain thread — see
+     * {@link #loadCached} for the non-blocking startup path (ADR-0013).
+     *
      * @param keepMembersFor only parse member tables for these Mojmap classes
      *                       (class headers for every class are always recorded)
      */
     public static Loaded load(Path gameDir, String version, Set<String> keepMembersFor) {
-        MappingSource source = resolveSource(gameDir, version);
+        return classify(resolve(gameDir, version), version, keepMembersFor);
+    }
+
+    /**
+     * The cache-only startup path (ADR-0013): resolve and parse the mappings using ONLY an
+     * already-cached {@code client.txt} or the {@link MappingSource.IdentityRuntime} table —
+     * never the network. On a cold cache that would otherwise be filled by a download, this
+     * returns a {@code null}-table {@link Loaded} (safe-mode) so the premain thread registers
+     * nothing this run; the caller then kicks {@link #prefetch} for the next launch.
+     *
+     * <p>The warm-cache and identity-runtime outcomes are byte-for-byte identical to
+     * {@link #load} — the only divergence is that {@code loadCached} never downloads.
+     */
+    public static Loaded loadCached(Path gameDir, String version, Set<String> keepMembersFor) {
+        return classify(resolveCached(gameDir, version), version, keepMembersFor);
+    }
+
+    /**
+     * Fill the mappings cache for the next launch on a background daemon thread, best-effort:
+     * runs the same integrity-checked download {@link #load} would, then returns. Any failure
+     * (no metadata, non-HTTPS, network, SHA-1 mismatch) is logged and swallowed — this never
+     * throws and never blocks the caller. A no-op when there is nothing to fetch (warm cache,
+     * identity runtime, or missing/cleartext metadata).
+     */
+    public static void prefetch(Path gameDir, String version, Set<String> keepMembersFor) {
+        Thread thread = new Thread(() -> prefetchNow(gameDir, version, keepMembersFor),
+                "loontail-mappings-prefetch");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private static void prefetchNow(Path gameDir, String version, Set<String> keepMembersFor) {
+        try {
+            Resolution resolution = resolve(gameDir, version);
+            if (resolution instanceof Resolution.Done(MappingSource source)
+                    && source instanceof MappingSource.Obfuscated) {
+                AgentLog.VERSION.info("Prefetched Minecraft mappings for " + version
+                        + " - the in-game UI will be available next launch");
+            } else {
+                MappingSource source = terminalSource(resolution, version);
+                if (!source.usable()) {
+                    AgentLog.VERSION.debug("Mappings prefetch for " + version
+                            + " had nothing to fetch [" + source.describe() + "]");
+                }
+            }
+        } catch (Throwable failure) {
+            AgentLog.VERSION.warn("Mappings prefetch for " + version + " failed", failure);
+        }
+    }
+
+    /**
+     * Turn a resolved {@link MappingSource} into a {@link Loaded}: an {@link MappingSource.Obfuscated}
+     * source is parsed into an obfuscated table, {@link MappingSource.IdentityRuntime} builds the
+     * identity table, and every failure variant yields a {@code null} table (safe-mode). Shared by
+     * {@link #load} and {@link #loadCached} so both classify an obtained source identically.
+     */
+    private static Loaded classify(Resolution resolution, String version, Set<String> keepMembersFor) {
+        MappingSource source = terminalSource(resolution, version);
         if (source instanceof MappingSource.Obfuscated obfuscated) {
             try {
                 MappingTable table = MappingTable.parse(obfuscated.clientTxt(), keepMembersFor);
@@ -80,50 +150,102 @@ public final class MappingProvider {
         return new Loaded(source, null);
     }
 
-    private static MappingSource resolveSource(Path gameDir, String version) {
+    /**
+     * The classification of a game-dir + version <em>before</em> deciding whether to download:
+     * either a {@link Done terminal source} (cache hit, identity runtime, or a failure) or a
+     * {@link Pending download intent} (cold cache with a valid HTTPS manifest). The download path
+     * acts on {@code Pending}; the cache-only path rejects it.
+     */
+    private sealed interface Resolution {
+        /** A terminal source — no download is needed or possible. */
+        record Done(MappingSource source) implements Resolution {
+        }
+
+        /** A cold cache that a verified download would fill, with the manifest + cache target. */
+        record Pending(Manifest manifest, Path cached) implements Resolution {
+        }
+    }
+
+    /** Resolve and, on a {@link Resolution.Pending} cold cache, perform the integrity-checked download. */
+    private static Resolution resolve(Path gameDir, String version) {
+        Resolution resolution = classifyCache(gameDir, version);
+        if (resolution instanceof Resolution.Pending(Manifest manifest, Path cached)) {
+            try {
+                AgentLog.VERSION.info("Downloading Minecraft mappings for " + version + "...");
+                download(downloadClient(), manifest, cached);
+            } catch (Exception ex) {
+                return new Resolution.Done(new MappingSource.DownloadFailed(ex.toString()));
+            }
+            return new Resolution.Done(Files.isRegularFile(cached)
+                    ? new MappingSource.Obfuscated(cached)
+                    : new MappingSource.DownloadFailed("download produced no file"));
+        }
+        return resolution;
+    }
+
+    /** Resolve using only the on-disk cache/metadata: a cold-cache {@link Resolution.Pending} never downloads. */
+    private static Resolution resolveCached(Path gameDir, String version) {
+        Resolution resolution = classifyCache(gameDir, version);
+        if (resolution instanceof Resolution.Pending) {
+            return new Resolution.Done(new MappingSource.DownloadFailed(
+                    "mappings not cached for " + version + " - prefetching for next launch"));
+        }
+        return resolution;
+    }
+
+    /** A {@link Resolution.Pending} resolved to a terminal source means the download never ran (cache-only). */
+    private static MappingSource terminalSource(Resolution resolution, String version) {
+        return resolution instanceof Resolution.Done(MappingSource source)
+                ? source
+                : new MappingSource.DownloadFailed("mappings not cached for " + version);
+    }
+
+    /**
+     * Classify the game dir + version from the on-disk cache/metadata alone (no network): a cached
+     * {@code client.txt} is {@link MappingSource.Obfuscated}; the deobfuscated era is
+     * {@link MappingSource.IdentityRuntime}; a valid HTTPS manifest with no cache yet is a
+     * {@link Resolution.Pending} download intent; everything else is a terminal failure.
+     */
+    private static Resolution classifyCache(Path gameDir, String version) {
         if (gameDir == null || version == null) {
-            return new MappingSource.MissingMetadata("no gameDir/version");
+            return done(new MappingSource.MissingMetadata("no gameDir/version"));
         }
         Path versionDir = gameDir.resolve("versions").resolve(version);
         Path cached = versionDir.resolve("client.txt");
         if (Files.isRegularFile(cached)) {
-            return new MappingSource.Obfuscated(cached);
+            return done(new MappingSource.Obfuscated(cached));
         }
         Path versionJson = versionDir.resolve(version + ".json");
         if (!Files.isRegularFile(versionJson)) {
             // No client.txt and no version metadata. Identity is legitimate only for the
             // deobfuscated era (>= 26.1); on an obfuscated version this is a hard error.
-            return McVersion.parse(version).isDeobfuscatedRuntime()
+            return done(McVersion.parse(version).isDeobfuscatedRuntime()
                     ? new MappingSource.IdentityRuntime(version)
-                    : new MappingSource.MissingMetadata("no client.txt and no " + version + ".json");
+                    : new MappingSource.MissingMetadata("no client.txt and no " + version + ".json"));
         }
         Manifest manifest;
         try {
             manifest = readManifest(versionJson);
         } catch (Exception ex) {
-            return new MappingSource.ParseFailed("unreadable " + version + ".json: " + ex);
+            return done(new MappingSource.ParseFailed("unreadable " + version + ".json: " + ex));
         }
         if (manifest == null) {
             // <id>.json present but declares no client_mappings. Deobfuscated era => identity;
             // obfuscated era => the metadata is wrong/corrupt, never identity.
-            return McVersion.parse(version).isDeobfuscatedRuntime()
+            return done(McVersion.parse(version).isDeobfuscatedRuntime()
                     ? new MappingSource.IdentityRuntime(version)
-                    : new MappingSource.MissingMetadata(version + ".json has no client_mappings");
+                    : new MappingSource.MissingMetadata(version + ".json has no client_mappings"));
         }
         if (!isHttps(manifest.url())) {
             // The mappings drive every reflective bind and ASM hook: never fetch the trust root
             // over cleartext. Reject before any request is even attempted.
-            return new MappingSource.DownloadFailed("non-https mappings url rejected: " + manifest.url());
+            return done(new MappingSource.DownloadFailed("non-https mappings url rejected: " + manifest.url()));
         }
-        try {
-            AgentLog.VERSION.info("Downloading Minecraft mappings for " + version + "...");
-            download(downloadClient(), manifest, cached);
-        } catch (Exception ex) {
-            return new MappingSource.DownloadFailed(ex.toString());
-        }
-        return Files.isRegularFile(cached)
-                ? new MappingSource.Obfuscated(cached)
-                : new MappingSource.DownloadFailed("download produced no file");
+        return new Resolution.Pending(manifest, cached);
+    }
+
+    private static Resolution done(MappingSource source) {
+        return new Resolution.Done(source);
     }
 
     private static boolean isHttps(String url) {

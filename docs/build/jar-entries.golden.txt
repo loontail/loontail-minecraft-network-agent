@@ -32,6 +32,9 @@ com/loontail/network/agent/minecraft/hooks/ScreenTransformer$HookInjector.class
 com/loontail/network/agent/minecraft/hooks/ScreenTransformer.class
 com/loontail/network/agent/minecraft/MappingProvider$Loaded.class
 com/loontail/network/agent/minecraft/MappingProvider$Manifest.class
+com/loontail/network/agent/minecraft/MappingProvider$Resolution$Done.class
+com/loontail/network/agent/minecraft/MappingProvider$Resolution$Pending.class
+com/loontail/network/agent/minecraft/MappingProvider$Resolution.class
 com/loontail/network/agent/minecraft/MappingProvider.class
 com/loontail/network/agent/minecraft/MappingSource$DownloadFailed.class
 com/loontail/network/agent/minecraft/MappingSource$IdentityRuntime.class

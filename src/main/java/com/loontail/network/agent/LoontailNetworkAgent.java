@@ -132,9 +132,15 @@ public final class LoontailNetworkAgent {
                         + " — in-game UI disabled (hosting/joining still work, logged only)");
                 return disabled();
             }
+            // Cache-only on the premain thread: never block the game window on an unbounded
+            // mappings download (ADR-0013, audit agent-runtime#19). On a cold cache the overlay is
+            // skipped this run and the mappings are prefetched on a background daemon for the next
+            // launch; the warm-cache path is behavior-equivalent.
+            Path gameDirPath = Path.of(gameDir);
             MappingProvider.Loaded loaded =
-                    MappingProvider.load(Path.of(gameDir), version, profile.mappedClasses());
+                    MappingProvider.loadCached(gameDirPath, version, profile.mappedClasses());
             if (!loaded.usable()) {
+                MappingProvider.prefetch(gameDirPath, version, profile.mappedClasses());
                 return disabled();
             }
             MappingTable mappings = loaded.table();
