@@ -8,6 +8,8 @@ com/loontail/network/agent/AgentEventListener.class
 com/loontail/network/agent/AgentLog.class
 com/loontail/network/agent/AgentRuntime.class
 com/loontail/network/agent/AgentSettings.class
+com/loontail/network/agent/HostController.class
+com/loontail/network/agent/JoinController.class
 com/loontail/network/agent/Lang.class
 com/loontail/network/agent/LaunchContext.class
 com/loontail/network/agent/LaunchSession$Result.class
@@ -17,6 +19,7 @@ com/loontail/network/agent/LoontailNetworkAgent$Setup.class
 com/loontail/network/agent/LoontailNetworkAgent.class
 com/loontail/network/agent/minecraft/
 com/loontail/network/agent/minecraft/hooks/
+com/loontail/network/agent/minecraft/hooks/HookBridge.class
 com/loontail/network/agent/minecraft/hooks/HookDispatcher.class
 com/loontail/network/agent/minecraft/hooks/Hooks$1.class
 com/loontail/network/agent/minecraft/hooks/Hooks.class
@@ -67,6 +70,7 @@ com/loontail/network/agent/minecraft/ui/NetworkOverlay$Hotspot.class
 com/loontail/network/agent/minecraft/ui/NetworkOverlay$ModalKind.class
 com/loontail/network/agent/minecraft/ui/NetworkOverlay.class
 com/loontail/network/agent/minecraft/ui/NetworkUi.class
+com/loontail/network/agent/minecraft/ui/NetworkUiPort.class
 com/loontail/network/agent/minecraft/ui/NoopNetworkUi.class
 com/loontail/network/agent/minecraft/ui/OverlayModal.class
 com/loontail/network/agent/minecraft/ui/Rect.class
