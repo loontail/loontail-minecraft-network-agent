@@ -62,12 +62,10 @@ public class NetworkApiClient implements NetworkApi {
     private final HttpClient httpClient;
     private final Gson gson = new Gson();
 
-    public NetworkApiClient(String baseUrl, Supplier<String> tokenSupplier) {
+    public NetworkApiClient(String baseUrl, Supplier<String> tokenSupplier, HttpClient httpClient) {
         this.baseUrl = baseUrl;
         this.tokenSupplier = tokenSupplier;
-        this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
-                .build();
+        this.httpClient = httpClient;
     }
 
     // --- Bootstrap & current user -----------------------------------------

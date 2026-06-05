@@ -10,6 +10,8 @@ import com.loontail.network.core.session.NetworkSessionManager;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 
 /**
  * Pins the host world-session state machine that gates relay/advertising. Uses a
@@ -128,7 +130,8 @@ public final class PresenceServiceStateTest {
         RecordingApi api = new RecordingApi();
         FakeSession session = new FakeSession();
         session.authenticated = false;
-        PresenceService presence = new PresenceService(api, session, TestLog.NOOP);
+        ScheduledExecutorService scheduler = newScheduler();
+        PresenceService presence = new PresenceService(api, session, TestLog.NOOP, scheduler);
         try {
             presence.setJoinable(true);
             Assert.isTrue(presence.isJoinable(), "setJoinable updates the local flag even unauthenticated");
@@ -138,6 +141,7 @@ public final class PresenceServiceStateTest {
             Assert.equals(0, api.closeCalls, "closeWorld issues no remote call when not hosting");
         } finally {
             presence.shutdown();
+            scheduler.shutdownNow();
         }
     }
 
@@ -177,12 +181,23 @@ public final class PresenceServiceStateTest {
     private static void withPresence(Scenario scenario) {
         RecordingApi api = new RecordingApi();
         FakeSession session = new FakeSession();
-        PresenceService presence = new PresenceService(api, session, TestLog.NOOP);
+        ScheduledExecutorService scheduler = newScheduler();
+        PresenceService presence = new PresenceService(api, session, TestLog.NOOP, scheduler);
         try {
             scenario.run(api, session, presence);
         } finally {
             presence.shutdown();
+            scheduler.shutdownNow();
         }
+    }
+
+    /** A daemon scheduler owned by the test; the service no longer constructs its own (W4-T06). */
+    private static ScheduledExecutorService newScheduler() {
+        return Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "test-scheduler");
+            thread.setDaemon(true);
+            return thread;
+        });
     }
 
     private static Dtos.WorldSessionDto world(String invitePolicy) {

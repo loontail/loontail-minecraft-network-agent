@@ -5,9 +5,7 @@ import com.loontail.network.core.diag.Log;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
-import java.time.Duration;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -38,19 +36,14 @@ public class SignalingClient implements WebSocket.Listener {
     private volatile long reconnectDelaySeconds = RECONNECT_BASE_SECONDS;
 
     public SignalingClient(String wsBaseUrl, Supplier<String> tokenSupplier,
-                           ServerEventListener listener, Log log) {
+                           ServerEventListener listener, Log log,
+                           HttpClient httpClient, ScheduledExecutorService scheduler) {
         this.wsBaseUrl = wsBaseUrl;
         this.tokenSupplier = tokenSupplier;
         this.codec = new SignalEventCodec(listener, log);
         this.log = log;
-        this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
-                .build();
-        this.scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "loontail-signaling");
-            thread.setDaemon(true);
-            return thread;
-        });
+        this.httpClient = httpClient;
+        this.scheduler = scheduler;
     }
 
     public void connect() {
@@ -64,7 +57,8 @@ public class SignalingClient implements WebSocket.Listener {
         if (ws != null) {
             ws.abort();
         }
-        scheduler.shutdownNow();
+        // The scheduler is shared and centrally owned; disconnect stops reconnecting
+        // (running=false) but never shuts the injected scheduler down.
     }
 
     private void openSocket() {
@@ -105,7 +99,11 @@ public class SignalingClient implements WebSocket.Listener {
         try {
             scheduler.schedule(() -> {
                 reconnectPending.set(false);
-                openSocket();
+                // The scheduler is shared and outlives disconnect; skip a reconnect that was
+                // already queued before disconnect() flipped running off.
+                if (running) {
+                    openSocket();
+                }
             }, delay, TimeUnit.SECONDS);
         } catch (RejectedExecutionException shuttingDown) {
             reconnectPending.set(false);

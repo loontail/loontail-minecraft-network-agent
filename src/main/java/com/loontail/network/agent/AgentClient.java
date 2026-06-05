@@ -63,7 +63,8 @@ public final class AgentClient {
         this.network = LoontailNetwork.init(config, mainThread, AgentLog.NETWORK, AgentLog.RELAY);
         AgentEventListener listener = new AgentEventListener(network, ui, this);
         this.signaling = new SignalingClient(
-                config.wsBaseUrl(), network.session()::token, listener, AgentLog.RELAY);
+                config.wsBaseUrl(), network.session()::token, listener, AgentLog.RELAY,
+                network.httpClient(), network.scheduler());
         instance = this;
     }
 

@@ -5,10 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.loontail.network.core.api.Dtos;
 import com.loontail.network.core.diag.TestLog;
 
+import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.nio.ByteBuffer;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -38,12 +41,20 @@ class SignalingFramingTest {
 
     private final Recorder listener = new Recorder();
     private final WebSocket socket = new NoopSocket();
-    private final SignalingClient client =
-            new SignalingClient("ws://localhost:0", () -> "token", listener, TestLog.NOOP);
+    private final ScheduledExecutorService scheduler =
+            Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "test-scheduler");
+                thread.setDaemon(true);
+                return thread;
+            });
+    private final SignalingClient client = new SignalingClient(
+            "ws://localhost:0", () -> "token", listener, TestLog.NOOP,
+            HttpClient.newHttpClient(), scheduler);
 
     @AfterEach
     void shutdown() {
         client.disconnect();
+        scheduler.shutdownNow();
     }
 
     /** Deliver one frame through the real onText path. */

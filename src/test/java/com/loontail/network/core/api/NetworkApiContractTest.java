@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
@@ -68,7 +69,7 @@ class NetworkApiContractTest {
     }
 
     private NetworkApi client() {
-        return new NetworkApiClient(baseUrl(), () -> TOKEN);
+        return new NetworkApiClient(baseUrl(), () -> TOKEN, HttpClient.newHttpClient());
     }
 
     private String baseUrl() {

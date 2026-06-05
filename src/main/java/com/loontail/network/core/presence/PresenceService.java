@@ -8,8 +8,8 @@ import com.loontail.network.core.session.NetworkSessionManager;
 
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -28,30 +28,33 @@ public class PresenceService {
     private final Log log;
     private final ScheduledExecutorService scheduler;
 
+    private volatile ScheduledFuture<?> heartbeat;
     private volatile UUID currentWorldSessionId;
     private volatile Dtos.WorldSessionDto currentWorld;
     private volatile int lanPort = -1;
     private volatile boolean joinable;
 
-    public PresenceService(NetworkApi api, NetworkSessionManager session, Log log) {
+    public PresenceService(NetworkApi api, NetworkSessionManager session, Log log,
+                           ScheduledExecutorService scheduler) {
         this.api = api;
         this.session = session;
         this.log = log;
-        this.scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "loontail-heartbeat");
-            thread.setDaemon(true);
-            return thread;
-        });
+        this.scheduler = scheduler;
     }
 
     /** Begin the periodic heartbeat. Safe to call once after bootstrap. */
     public void start() {
-        scheduler.scheduleAtFixedRate(this::sendHeartbeat,
+        heartbeat = scheduler.scheduleAtFixedRate(this::sendHeartbeat,
                 HEARTBEAT_INTERVAL_SECONDS, HEARTBEAT_INTERVAL_SECONDS, TimeUnit.SECONDS);
     }
 
     public void shutdown() {
-        scheduler.shutdownNow();
+        // The scheduler is shared and centrally owned; cancel only this service's heartbeat
+        // rather than shutting the shared scheduler down.
+        ScheduledFuture<?> task = heartbeat;
+        if (task != null) {
+            task.cancel(false);
+        }
     }
 
     private void sendHeartbeat() {

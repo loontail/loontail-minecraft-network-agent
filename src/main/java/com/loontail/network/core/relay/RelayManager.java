@@ -3,7 +3,6 @@ package com.loontail.network.core.relay;
 import com.loontail.network.core.diag.Log;
 
 import java.net.http.HttpClient;
-import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -33,14 +32,13 @@ public class RelayManager {
     public RelayManager(String wsBaseUrl,
                         Supplier<String> sessionTokenSupplier,
                         IntSupplier lanPortSupplier,
-                        Log log) {
+                        Log log,
+                        HttpClient httpClient) {
         this.wsBaseUrl = wsBaseUrl;
         this.sessionTokenSupplier = sessionTokenSupplier;
         this.lanPortSupplier = lanPortSupplier;
         this.log = log;
-        this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
-                .build();
+        this.httpClient = httpClient;
     }
 
     /**

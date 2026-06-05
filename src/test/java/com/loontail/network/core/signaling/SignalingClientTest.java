@@ -4,10 +4,13 @@ import com.loontail.network.agent.test.Assert;
 import com.loontail.network.core.api.Dtos;
 import com.loontail.network.core.diag.TestLog;
 
+import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.nio.ByteBuffer;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 
 /**
  * Drives the signaling WebSocket text-frame boundary ({@code onText} → {@code dispatch})
@@ -24,13 +27,20 @@ public final class SignalingClientTest {
 
     public static void run() {
         Recorder listener = new Recorder();
-        SignalingClient client =
-                new SignalingClient("ws://localhost:0", () -> "token", listener, TestLog.NOOP);
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "test-scheduler");
+            thread.setDaemon(true);
+            return thread;
+        });
+        SignalingClient client = new SignalingClient(
+                "ws://localhost:0", () -> "token", listener, TestLog.NOOP,
+                HttpClient.newHttpClient(), scheduler);
         try {
             routesWellFormedEvents(client, listener);
             dropsMalformedEvents(client, listener);
         } finally {
             client.disconnect();
+            scheduler.shutdownNow();
         }
     }
 

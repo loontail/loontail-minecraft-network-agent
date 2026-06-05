@@ -8,8 +8,11 @@ import com.sun.net.httpserver.HttpServer;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -43,8 +46,14 @@ public final class SignalingHandshakeAuthTest {
         server.start();
 
         int port = server.getAddress().getPort();
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "test-scheduler");
+            thread.setDaemon(true);
+            return thread;
+        });
         SignalingClient client = new SignalingClient(
-                "ws://127.0.0.1:" + port, () -> TOKEN, new NoopListener(), TestLog.NOOP);
+                "ws://127.0.0.1:" + port, () -> TOKEN, new NoopListener(), TestLog.NOOP,
+                HttpClient.newHttpClient(), scheduler);
         try {
             client.connect();
             Assert.isTrue(received.await(5, TimeUnit.SECONDS),
@@ -57,6 +66,7 @@ public final class SignalingHandshakeAuthTest {
                     "token must NOT be in the URL (no ?token= leak)");
         } finally {
             client.disconnect();
+            scheduler.shutdownNow();
             server.stop(0);
         }
     }

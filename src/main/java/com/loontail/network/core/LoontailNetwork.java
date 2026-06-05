@@ -9,7 +9,11 @@ import com.loontail.network.core.presence.PresenceService;
 import com.loontail.network.core.relay.RelayManager;
 import com.loontail.network.core.session.NetworkSessionManager;
 
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 
 /**
  * Loader-agnostic entry point that wires the core services together. The Fabric
@@ -22,6 +26,8 @@ public final class LoontailNetwork {
 
     private final NetworkConfig config;
     private final MainThreadExecutor mainThread;
+    private final HttpClient httpClient;
+    private final ScheduledExecutorService scheduler;
     private final NetworkSessionManager session;
     private final NetworkApiClient api;
     private final PresenceService presence;
@@ -32,10 +38,22 @@ public final class LoontailNetwork {
                             Log presenceLog, Log relayLog) {
         this.config = config;
         this.mainThread = mainThread;
+        // The single shared HTTP client (one NIO selector + executor) and the single shared
+        // scheduler are owned here at the composition root and injected into every service that
+        // needs them, so no service builds its own (ADR-0008).
+        this.httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .build();
+        this.scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "loontail-scheduler");
+            thread.setDaemon(true);
+            return thread;
+        });
         this.session = new NetworkSessionManager();
-        this.api = new NetworkApiClient(config.httpBaseUrl(), session::token);
-        this.presence = new PresenceService(api, session, presenceLog);
-        this.relay = new RelayManager(config.wsBaseUrl(), session::token, presence::lanPort, relayLog);
+        this.api = new NetworkApiClient(config.httpBaseUrl(), session::token, httpClient);
+        this.presence = new PresenceService(api, session, presenceLog, scheduler);
+        this.relay = new RelayManager(
+                config.wsBaseUrl(), session::token, presence::lanPort, relayLog, httpClient);
         this.join = new JoinService(api, relay);
     }
 
@@ -79,6 +97,16 @@ public final class LoontailNetwork {
 
     public NetworkSessionManager session() {
         return session;
+    }
+
+    /** The single shared HTTP client, for the loader layer's signaling WebSocket. */
+    public HttpClient httpClient() {
+        return httpClient;
+    }
+
+    /** The single shared {@code loontail-scheduler}, for the loader layer's signaling reconnect. */
+    public ScheduledExecutorService scheduler() {
+        return scheduler;
     }
 
     public NetworkApiClient api() {

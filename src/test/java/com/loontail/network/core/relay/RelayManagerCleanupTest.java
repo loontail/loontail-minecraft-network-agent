@@ -3,6 +3,7 @@ package com.loontail.network.core.relay;
 import com.loontail.network.agent.test.Assert;
 import com.loontail.network.core.diag.TestLog;
 
+import java.net.http.HttpClient;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -14,8 +15,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class RelayManagerCleanupTest {
 
     public static void run() {
-        RelayManager manager =
-                new RelayManager("ws://localhost:8080", () -> "token", () -> 12345, TestLog.NOOP);
+        RelayManager manager = new RelayManager(
+                "ws://localhost:8080", () -> "token", () -> 12345, TestLog.NOOP,
+                HttpClient.newHttpClient());
         AtomicInteger closes = new AtomicInteger();
 
         manager.register(closes::incrementAndGet);
