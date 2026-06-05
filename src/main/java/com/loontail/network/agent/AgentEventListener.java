@@ -17,12 +17,12 @@ public final class AgentEventListener implements ServerEventListener {
 
     private final AgentRuntime runtime;
     private final NetworkUi ui;
-    private final AgentClient client;
+    private final JoinController join;
 
-    public AgentEventListener(AgentRuntime runtime, NetworkUi ui, AgentClient client) {
+    public AgentEventListener(AgentRuntime runtime, NetworkUi ui, JoinController join) {
         this.runtime = runtime;
         this.ui = ui;
-        this.client = client;
+        this.join = join;
     }
 
     @Override
@@ -55,7 +55,7 @@ public final class AgentEventListener implements ServerEventListener {
                 Lang.t("loontail.network.toast.join_accepted.body"));
         ui.clearPendingJoins();
         if (ticket != null) {
-            client.requestConnect(ticket, null);
+            join.requestConnect(ticket, null);
         }
     }
 
@@ -111,7 +111,7 @@ public final class AgentEventListener implements ServerEventListener {
 
     @Override
     public void onWorldPolicyChanged(UUID worldSessionId, String invitePolicy) {
-        client.onJoinedWorldPolicyChanged(worldSessionId, invitePolicy);
+        join.onJoinedWorldPolicyChanged(worldSessionId, invitePolicy);
         ui.refresh();
     }
 }

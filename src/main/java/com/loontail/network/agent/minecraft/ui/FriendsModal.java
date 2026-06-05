@@ -1,6 +1,5 @@
 package com.loontail.network.agent.minecraft.ui;
 
-import com.loontail.network.agent.AgentClient;
 import com.loontail.network.agent.AgentRuntime;
 import com.loontail.network.agent.Lang;
 import com.loontail.network.core.api.Dtos;
@@ -73,7 +72,7 @@ final class FriendsModal implements OverlayModal {
             }
             return rows;
         }
-        UUID inviteWorld = inviteWorld(network);
+        UUID inviteWorld = inviteWorld(host, network);
         Set<String> members = host.worldPlayerNames();
         for (Dtos.FriendPresenceDto friend : orEmpty(data.friends)) {
             rows.add(friendRow(host, network, friend, inviteWorld, members));
@@ -83,12 +82,11 @@ final class FriendsModal implements OverlayModal {
 
     private RowList.Row friendRow(NetworkOverlay host, AgentRuntime network,
                                   Dtos.FriendPresenceDto friend, UUID inviteWorld, Set<String> members) {
-        AgentClient client = AgentClient.get();
         NetworkData data = host.data();
         NetworkStatus status = friend.networkStatus();
         UUID worldId = friend.currentWorldSessionId();
         UUID friendId = friend.id();
-        UUID joined = client != null ? client.joinedWorldSessionId() : null;
+        UUID joined = host.joinedWorldSessionId();
         boolean inTheirWorld = joined != null && worldId != null && joined.equals(worldId);
         boolean inMyWorld = host.hostingNow() && members.contains(friend.username());
 
@@ -120,7 +118,7 @@ final class FriendsModal implements OverlayModal {
         if (result.isFriend()) {
             Dtos.FriendPresenceDto friend = findFriend(host, result.id());
             if (friend != null) {
-                return friendRow(host, network, friend, inviteWorld(network), host.worldPlayerNames());
+                return friendRow(host, network, friend, inviteWorld(host, network), host.worldPlayerNames());
             }
         }
         RowList.Row row = RowList.Row.of(result.username(), parseUuid(result.minecraftUuid()));
@@ -202,13 +200,12 @@ final class FriendsModal implements OverlayModal {
 
     // --- Queries -----------------------------------------------------------
 
-    private UUID inviteWorld(AgentRuntime network) {
-        AgentClient client = AgentClient.get();
+    private UUID inviteWorld(NetworkOverlay host, AgentRuntime network) {
         if (network.presence().isHostingWorld()) {
             return network.presence().currentWorldSessionId();
         }
-        if (client != null && client.joinedWorldAllowsFriendInvites()) {
-            return client.joinedWorldSessionId();
+        if (host.joinedWorldAllowsFriendInvites()) {
+            return host.joinedWorldSessionId();
         }
         return null;
     }

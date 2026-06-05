@@ -1,6 +1,5 @@
 package com.loontail.network.agent.minecraft.hooks;
 
-import com.loontail.network.agent.AgentClient;
 import com.loontail.network.agent.AgentLog;
 import com.loontail.network.agent.minecraft.McClient;
 import com.loontail.network.agent.minecraft.ui.NetworkOverlay;
@@ -54,12 +53,12 @@ final class HookDispatcher {
     }
 
     void onClientTick() {
-        AgentClient client = AgentClient.get();
-        if (client == null) {
+        HookBridge bridge = HookBridge.get();
+        if (bridge == null) {
             return;
         }
         try {
-            client.onClientTick();
+            bridge.onClientTick();
         } catch (Throwable failure) {
             AgentLog.HOOKS.debug("onClientTick hook error: " + failure);
         }

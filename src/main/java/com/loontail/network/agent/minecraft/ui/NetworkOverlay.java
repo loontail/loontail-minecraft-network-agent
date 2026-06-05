@@ -1,6 +1,5 @@
 package com.loontail.network.agent.minecraft.ui;
 
-import com.loontail.network.agent.AgentClient;
 import com.loontail.network.agent.AgentLog;
 import com.loontail.network.agent.AgentRuntime;
 import com.loontail.network.agent.Lang;
@@ -40,6 +39,11 @@ public final class NetworkOverlay implements NetworkUi {
     private final EntryBar entryBar;
     private final ModalShell modalShell;
     private final WorldControls world;
+
+    // why: the overlay is built on the premain thread before the network graph exists, so the
+    // orchestrator port is attached once the composition root has wired it (preserving the prior
+    // "null until bootstrap completes" availability — the UI no longer reaches a static UP).
+    private volatile NetworkUiPort port;
 
     private volatile boolean failed;
 
@@ -351,9 +355,26 @@ public final class NetworkOverlay implements NetworkUi {
         return data;
     }
 
+    /** Wire the orchestrator data/action port once the composition root has built it. */
+    public void attachPort(NetworkUiPort port) {
+        this.port = port;
+    }
+
     AgentRuntime network() {
-        AgentClient client = AgentClient.get();
-        return client != null ? client.runtime() : null;
+        NetworkUiPort current = port;
+        return current != null ? current.runtime() : null;
+    }
+
+    /** The world session the player is joined into (a friend's world), or {@code null}. */
+    UUID joinedWorldSessionId() {
+        NetworkUiPort current = port;
+        return current != null ? current.joinedWorldSessionId() : null;
+    }
+
+    /** Whether the joined world lets the player invite their own friends. */
+    boolean joinedWorldAllowsFriendInvites() {
+        NetworkUiPort current = port;
+        return current != null && current.joinedWorldAllowsFriendInvites();
     }
 
     boolean hostingNow() {
@@ -411,9 +432,9 @@ public final class NetworkOverlay implements NetworkUi {
     }
 
     void connect(Dtos.JoinTicketDto ticket, String label) {
-        AgentClient client = AgentClient.get();
-        if (client != null && ticket != null) {
-            client.requestConnect(ticket, label);
+        NetworkUiPort current = port;
+        if (current != null && ticket != null) {
+            current.requestConnect(ticket, label);
         }
     }
 

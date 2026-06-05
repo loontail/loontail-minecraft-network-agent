@@ -1,5 +1,6 @@
 package com.loontail.network.agent;
 
+import com.loontail.network.agent.minecraft.hooks.HookBridge;
 import com.loontail.network.agent.minecraft.hooks.Hooks;
 import com.loontail.network.agent.minecraft.ui.NetworkOverlay;
 import com.loontail.network.agent.minecraft.hooks.LoontailHooks;
@@ -19,15 +20,18 @@ import com.loontail.network.core.join.JoinService;
 import com.loontail.network.core.presence.PresenceService;
 import com.loontail.network.core.relay.RelayManager;
 import com.loontail.network.core.session.NetworkSessionManager;
+import com.loontail.network.core.signaling.SignalingClient;
 
 import java.lang.instrument.Instrumentation;
 import java.net.http.HttpClient;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Java Agent entry point for the Loontail Minecraft Network.
@@ -168,12 +172,35 @@ public final class LoontailNetworkAgent {
             AgentLog.AGENT.info("Service URL: " + config.httpBaseUrl());
             AgentRuntime runtime = buildRuntime(settings);
             ExecutorService background = backgroundExecutor();
-            AgentClient client =
-                    new AgentClient(runtime, background::execute, setup.ui(), setup.bridge(), context);
-            Lifecycle lifecycle = new Lifecycle(client::attemptBootstrap,
-                    teardownSteps(runtime, client, background),
+            Clock clock = Clock.systemUTC();
+
+            // The two tick controllers carved out of the former orchestrator (ADR-0015). The join
+            // controller is also the UI's data/action port (ADR-0018); the host controller owns the
+            // single tick entry and reads the lifecycle's bootstrapped gate.
+            JoinController join =
+                    new JoinController(setup.bridge(), runtime, setup.ui(), clock, background::execute);
+            AgentEventListener listener = new AgentEventListener(runtime, setup.ui(), join);
+            SignalingClient signaling = new SignalingClient(
+                    config.wsBaseUrl(), runtime.session()::token, listener, AgentLog.RELAY,
+                    runtime.httpClient(), runtime.scheduler());
+
+            Lifecycle[] lifecycleRef = new Lifecycle[1];
+            AtomicBoolean bootstrapInProgress = new AtomicBoolean(false);
+            HostController host = new HostController(setup.bridge(), runtime, setup.ui(), clock,
+                    background::execute, () -> lifecycleRef[0].isBootstrapped());
+            Lifecycle lifecycle = new Lifecycle(
+                    () -> attemptBootstrap(lifecycleRef[0], runtime, setup.ui(), signaling, context,
+                            bootstrapInProgress),
+                    teardownSteps(runtime, signaling, background),
                     Runtime.getRuntime()::addShutdownHook);
-            client.attachLifecycle(lifecycle);
+            lifecycleRef[0] = lifecycle;
+
+            // Publish the hook tick surface and wire the UI's orchestrator port (the overlay was
+            // built on the premain thread before this graph existed).
+            HookBridge.install(host, join);
+            if (setup.ui() instanceof NetworkOverlay overlay) {
+                overlay.attachPort(join);
+            }
             lifecycle.start();
             AgentLog.AGENT.info("Loontail Minecraft Network agent ready");
         } catch (Throwable failure) {
@@ -182,11 +209,44 @@ public final class LoontailNetworkAgent {
     }
 
     /**
+     * One bootstrap attempt, driven by the {@link Lifecycle} retry loop. Reads the launch session;
+     * if an identity is present, bootstraps against the service and, on success, marks the lifecycle
+     * bootstrapped (which stops the loop), connects signaling and refreshes the UI. Carried here at
+     * the composition root after the orchestrator was deleted (W6-T07); behavior-equivalent.
+     */
+    private static void attemptBootstrap(Lifecycle lifecycle, AgentRuntime runtime, NetworkUi ui,
+                                         SignalingClient signaling, LaunchContext launch,
+                                         AtomicBoolean bootstrapInProgress) {
+        if (lifecycle.isBootstrapped() || !bootstrapInProgress.compareAndSet(false, true)) {
+            return;
+        }
+        if (!launch.hasIdentity()) {
+            bootstrapInProgress.set(false);
+            return; // no usable identity in the launch args (no/invalid uuid) — nothing to bootstrap
+        }
+        ui.onConnecting();
+        String version = launch.minecraftVersion() != null ? launch.minecraftVersion() : "unknown";
+        runtime.bootstrap(launch.session(), version, "agent").whenComplete((response, error) -> {
+            bootstrapInProgress.set(false);
+            if (error != null || response == null) {
+                AgentLog.SESSION.warn("Bootstrap failed; will retry", error);
+                return;
+            }
+            lifecycle.markBootstrapped();
+            AgentLog.SESSION.info("Bootstrapped against the network service");
+            signaling.connect();
+            ui.onConnected(response.user().username());
+            ui.toast(Lang.t("loontail.network.toast.connected"), response.user().username());
+            ui.refresh();
+        });
+    }
+
+    /**
      * The ordered graceful-teardown the shutdown hook runs: close the hosted world, close all
      * relays, stop presence and shut the shared scheduler down two-phase, disconnect signaling,
      * then shut the background executor down two-phase. Never {@link System#exit} (ADR-0008).
      */
-    private static List<Runnable> teardownSteps(AgentRuntime runtime, AgentClient client,
+    private static List<Runnable> teardownSteps(AgentRuntime runtime, SignalingClient signaling,
                                                 ExecutorService background) {
         return List.of(
                 () -> {
@@ -199,7 +259,7 @@ public final class LoontailNetworkAgent {
                     runtime.presence().shutdown();
                     Lifecycle.shutdownGracefully(runtime.scheduler());
                 },
-                () -> client.signaling().disconnect(),
+                signaling::disconnect,
                 () -> Lifecycle.shutdownGracefully(background));
     }
 

@@ -132,8 +132,8 @@ class HookDispatcherTest {
     }
 
     @Test
-    void clientTickIsANoOpWithoutAnInstalledAgentClient() {
+    void clientTickIsANoOpWithoutAnInstalledHookBridge() {
         HookDispatcher d = new HookDispatcher(null, null);
-        d.onClientTick(); // AgentClient.get() is null in the test JVM → returns early, no throw
+        d.onClientTick(); // HookBridge.get() is null in the test JVM → returns early, no throw
     }
 }

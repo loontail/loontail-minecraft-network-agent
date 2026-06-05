@@ -2,6 +2,7 @@ package com.loontail.network.agent;
 
 import com.loontail.network.agent.minecraft.McClient;
 import com.loontail.network.agent.minecraft.ui.NetworkUi;
+import com.loontail.network.agent.minecraft.ui.NetworkUiPort;
 import com.loontail.network.agent.minecraft.version.Capability;
 import com.loontail.network.core.api.Dtos;
 
@@ -21,7 +22,7 @@ import java.util.concurrent.Executor;
  * callback-thread entry that opens the guest tunnel. Behavior-equivalent to the pre-split
  * orchestrator — the epoch-record async-race fix is a separate task (W6-T09).
  */
-public final class JoinController {
+public final class JoinController implements NetworkUiPort {
 
     // After the deferred Direct Connect is issued, how many ticks to wait for the
     // player to actually enter the friend's world before treating the join as
@@ -137,10 +138,16 @@ public final class JoinController {
         ui.refresh();
     }
 
+    @Override
+    public AgentRuntime runtime() {
+        return runtime;
+    }
+
     /**
      * Open a guest tunnel for a ticket and surface its loopback Direct-Connect
      * address. {@code label} is the friend/world name to show, or {@code null}.
      */
+    @Override
     public void requestConnect(Dtos.JoinTicketDto ticket, String label) {
         if (ticket == null) {
             return;
@@ -164,10 +171,12 @@ public final class JoinController {
         });
     }
 
+    @Override
     public UUID joinedWorldSessionId() {
         return joinedWorldSessionId;
     }
 
+    @Override
     public boolean joinedWorldAllowsFriendInvites() {
         return joinedWorldAllowsFoF;
     }

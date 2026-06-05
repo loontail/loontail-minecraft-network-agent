@@ -3,7 +3,6 @@ com/loontail/
 com/loontail/network/
 com/loontail/network/agent/
 com/loontail/network/agent/AgentArgs.class
-com/loontail/network/agent/AgentClient.class
 com/loontail/network/agent/AgentEventListener.class
 com/loontail/network/agent/AgentLog.class
 com/loontail/network/agent/AgentRuntime.class

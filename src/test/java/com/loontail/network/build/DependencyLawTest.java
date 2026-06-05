@@ -30,6 +30,9 @@ class DependencyLawTest {
             "import com.loontail.network.agent.minecraft.MinecraftBridge";
     private static final String MC_CLIENT_IMPORT =
             "import com.loontail.network.agent.minecraft.McClient";
+    // The deleted upward orchestrator static (W6-T07/T08): the UI reaches the orchestrator only
+    // through the injected NetworkUiPort now, never up via a global accessor.
+    private static final String ORCHESTRATOR_STATIC = "AgentClient";
 
     @Test
     void coreImportsNothingFromAgent() throws IOException {
@@ -83,5 +86,30 @@ class DependencyLawTest {
                     + "offenders:\n" + String.join("\n", offenders));
         }
         assertTrue(usesPort, "UI must import the McClient port (the overlay's only Minecraft edge)");
+    }
+
+    @Test
+    void uiDoesNotReachUpIntoTheOrchestratorStatic() throws IOException {
+        Path uiRoot = Path.of(System.getProperty("user.dir"),
+                "src", "main", "java", "com", "loontail", "network", "agent", "minecraft", "ui");
+        assertTrue(Files.isDirectory(uiRoot), "UI source root must exist: " + uiRoot);
+
+        List<String> offenders = new ArrayList<>();
+        try (var stream = Files.walk(uiRoot)) {
+            for (Path file : (Iterable<Path>) stream
+                    .filter(p -> p.getFileName().toString().endsWith(".java"))::iterator) {
+                for (String line : Files.readAllLines(file)) {
+                    if (line.contains(ORCHESTRATOR_STATIC)) {
+                        offenders.add(uiRoot.relativize(file) + ": " + line.strip());
+                    }
+                }
+            }
+        }
+
+        if (!offenders.isEmpty()) {
+            fail("UI must reach the orchestrator only via the injected NetworkUiPort, never up "
+                    + "through the AgentClient static (ADR-0018/0010); offenders:\n"
+                    + String.join("\n", offenders));
+        }
     }
 }
