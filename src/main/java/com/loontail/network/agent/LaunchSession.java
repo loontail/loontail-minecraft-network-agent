@@ -46,10 +46,10 @@ public final class LaunchSession {
         String gameDir = null;
         for (int i = 0; i + 1 < tokens.length; i++) {
             switch (tokens[i]) {
-                case "--username" -> username = tokens[i + 1];
-                case "--uuid" -> uuid = tokens[i + 1];
-                case "--version" -> version = tokens[i + 1];
-                case "--userType" -> userType = tokens[i + 1];
+                case "--username" -> username = value(tokens, i + 1);
+                case "--uuid" -> uuid = value(tokens, i + 1);
+                case "--version" -> version = value(tokens, i + 1);
+                case "--userType" -> userType = value(tokens, i + 1);
                 case "--gameDir" -> gameDir = joinUntilNextFlag(tokens, i + 1);
                 default -> {
                     // Ignore everything else — crucially --accessToken/--xuid/--clientId.
@@ -63,6 +63,16 @@ public final class LaunchSession {
                 ? null
                 : new MinecraftSessionData(uuidString, username, accountType);
         return new Result(session, blankToNull(version), blankToNull(gameDir));
+    }
+
+    /**
+     * The value token at {@code index}, unless it is itself a {@code --flag} — a missing value
+     * (e.g. {@code --username --uuid 069a…}) must not capture the following flag as the value
+     * (audit agent-config#25). Returns {@code null} in that case.
+     */
+    private static String value(String[] tokens, int index) {
+        String token = tokens[index];
+        return token.startsWith("--") ? null : token;
     }
 
     /**
@@ -82,10 +92,11 @@ public final class LaunchSession {
     }
 
     /**
-     * Minecraft passes the UUID undashed (32 hex chars). Normalise it to the
-     * dashed canonical form the service expects (matching the Fabric reader,
-     * which sent {@code UUID#toString()}). Returns the input unchanged if it is
-     * not 32 hex chars, and {@code null} if blank.
+     * Minecraft passes the UUID undashed (32 hex chars). Normalise it to the dashed canonical
+     * form the service expects (matching the Fabric reader, which sent {@code UUID#toString()}).
+     * Returns {@code null} when blank OR unparseable, so a malformed {@code --uuid} never becomes
+     * a non-null identity — {@code hasIdentity()} stays false and bootstrap is deferred rather
+     * than sending an invalid identity to the service (audit agent-config#23).
      */
     private static String normalizeUuid(String raw) {
         String value = blankToNull(raw);
@@ -99,13 +110,13 @@ public final class LaunchSession {
             try {
                 return UUID.fromString(dashed).toString();
             } catch (IllegalArgumentException ignored) {
-                return value;
+                return null;
             }
         }
         try {
             return UUID.fromString(value).toString();
         } catch (IllegalArgumentException ignored) {
-            return value;
+            return null;
         }
     }
 

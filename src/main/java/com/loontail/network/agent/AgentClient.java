@@ -40,6 +40,7 @@ public final class AgentClient {
     private final MinecraftBridge bridge;
     private final SignalingClient signaling;
     private final BackgroundExecutor background;
+    private final LaunchContext launch;
 
     private volatile Lifecycle lifecycle;
     private final AtomicBoolean bootstrapInProgress = new AtomicBoolean(false);
@@ -55,13 +56,14 @@ public final class AgentClient {
     private int joinGraceTicks; // render-thread-confined (onClientTick only)
 
     public AgentClient(AgentRuntime runtime, BackgroundExecutor background, NetworkUi ui,
-                       MinecraftBridge bridge) {
+                       MinecraftBridge bridge, LaunchContext launch) {
         this.runtime = runtime;
         this.settings = runtime.settings();
         this.config = runtime.config();
         this.ui = ui;
         this.bridge = bridge;
         this.background = background;
+        this.launch = launch;
         AgentEventListener listener = new AgentEventListener(runtime, ui, this);
         this.signaling = new SignalingClient(
                 config.wsBaseUrl(), runtime.session()::token, listener, AgentLog.RELAY,
@@ -98,10 +100,9 @@ public final class AgentClient {
         if (lifecycle.isBootstrapped() || !bootstrapInProgress.compareAndSet(false, true)) {
             return;
         }
-        LaunchSession.Result launch = LaunchSession.read();
         if (!launch.hasIdentity()) {
             bootstrapInProgress.set(false);
-            return; // session not available yet (still on the launcher/handshake)
+            return; // no usable identity in the launch args (no/invalid uuid) — nothing to bootstrap
         }
         ui.onConnecting();
         String version = launch.minecraftVersion() != null ? launch.minecraftVersion() : "unknown";

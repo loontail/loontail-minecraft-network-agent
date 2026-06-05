@@ -77,11 +77,17 @@ public final class LoontailNetworkAgent {
             AgentLog.AGENT.info("Loontail Minecraft Network agent " + settings.version()
                     + " starting (premain)");
 
+            // Read the launch session once here and thread it through setup and bootstrap, so
+            // sun.java.command is tokenised a single time rather than on every bootstrap backoff
+            // (audit agent-config).
+            LaunchContext context = LaunchContext.read();
+
             // Set the UI up synchronously so the Screen transformer is registered
             // before Minecraft loads its Screen class.
-            Setup setup = setupUi(settings, instrumentation);
+            Setup setup = setupUi(settings, instrumentation, context);
 
-            Thread init = new Thread(() -> bootstrapNetwork(settings, setup), "loontail-agent-init");
+            Thread init = new Thread(() -> bootstrapNetwork(settings, setup, context),
+                    "loontail-agent-init");
             init.setDaemon(true);
             init.start();
         } catch (Throwable failure) {
@@ -94,7 +100,8 @@ public final class LoontailNetworkAgent {
     }
 
     /** Build the in-game UI, or fall back to logging-only (never a window). */
-    private static Setup setupUi(AgentSettings settings, Instrumentation instrumentation) {
+    private static Setup setupUi(AgentSettings settings, Instrumentation instrumentation,
+                                 LaunchContext context) {
         if (settings.headless()) {
             AgentLog.AGENT.info("Headless mode requested — in-game UI disabled (logging only)");
             return disabled();
@@ -104,9 +111,8 @@ public final class LoontailNetworkAgent {
             return disabled();
         }
         try {
-            LaunchSession.Result launch = LaunchSession.read();
-            String version = launch.minecraftVersion();
-            String gameDir = launch.gameDir();
+            String version = context.minecraftVersion();
+            String gameDir = context.gameDir();
             if (version == null || gameDir == null) {
                 AgentLog.AGENT.warn("Could not determine Minecraft version/gameDir — in-game UI disabled");
                 return disabled();
@@ -154,13 +160,14 @@ public final class LoontailNetworkAgent {
      * hands the wired {@link AgentRuntime} to the orchestrator (ADR-0010). No collaborator
      * below this root constructs a cross-layer dependency.
      */
-    private static void bootstrapNetwork(AgentSettings settings, Setup setup) {
+    private static void bootstrapNetwork(AgentSettings settings, Setup setup, LaunchContext context) {
         try {
             NetworkConfig config = settings.networkConfig();
             AgentLog.AGENT.info("Service URL: " + config.httpBaseUrl());
             AgentRuntime runtime = buildRuntime(settings);
             ExecutorService background = backgroundExecutor();
-            AgentClient client = new AgentClient(runtime, background::execute, setup.ui(), setup.bridge());
+            AgentClient client =
+                    new AgentClient(runtime, background::execute, setup.ui(), setup.bridge(), context);
             Lifecycle lifecycle = new Lifecycle(client::attemptBootstrap,
                     teardownSteps(runtime, client, background),
                     Runtime.getRuntime()::addShutdownHook);
