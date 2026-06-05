@@ -1,7 +1,7 @@
 package com.loontail.network.core.join;
 
 import com.loontail.network.core.api.Dtos;
-import com.loontail.network.core.api.NetworkApiClient;
+import com.loontail.network.core.api.NetworkApi;
 import com.loontail.network.core.relay.RelayManager;
 
 import java.util.UUID;
@@ -19,10 +19,10 @@ import java.util.concurrent.CompletableFuture;
  */
 public class JoinService {
 
-    private final NetworkApiClient api;
+    private final NetworkApi api;
     private final RelayManager relay;
 
-    public JoinService(NetworkApiClient api, RelayManager relay) {
+    public JoinService(NetworkApi api, RelayManager relay) {
         this.api = api;
         this.relay = relay;
     }

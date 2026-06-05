@@ -1,7 +1,7 @@
 package com.loontail.network.core.presence;
 
 import com.loontail.network.core.api.Dtos;
-import com.loontail.network.core.api.NetworkApiClient;
+import com.loontail.network.core.api.NetworkApi;
 import com.loontail.network.core.diag.Log;
 import com.loontail.network.core.model.NetworkStatus;
 import com.loontail.network.core.session.NetworkSessionManager;
@@ -23,7 +23,7 @@ public class PresenceService {
      *  always created (or healed via upsert) with the intended capacity. */
     private static final int MAX_PLAYERS_PER_WORLD = 5;
 
-    private final NetworkApiClient api;
+    private final NetworkApi api;
     private final NetworkSessionManager session;
     private final Log log;
     private final ScheduledExecutorService scheduler;
@@ -33,7 +33,7 @@ public class PresenceService {
     private volatile int lanPort = -1;
     private volatile boolean joinable;
 
-    public PresenceService(NetworkApiClient api, NetworkSessionManager session, Log log) {
+    public PresenceService(NetworkApi api, NetworkSessionManager session, Log log) {
         this.api = api;
         this.session = session;
         this.log = log;

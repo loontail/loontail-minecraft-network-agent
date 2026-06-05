@@ -2,11 +2,12 @@ package com.loontail.network.core.presence;
 
 import com.loontail.network.agent.test.Assert;
 import com.loontail.network.core.api.Dtos;
-import com.loontail.network.core.api.NetworkApiClient;
+import com.loontail.network.core.api.NetworkApi;
 import com.loontail.network.core.diag.TestLog;
 import com.loontail.network.core.model.NetworkStatus;
 import com.loontail.network.core.session.NetworkSessionManager;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -188,8 +189,13 @@ public final class PresenceServiceStateTest {
         return new Dtos.WorldSessionDto(WORLD, UUID.randomUUID(), "open", 5, 0, invitePolicy, null, null);
     }
 
-    /** A {@link NetworkApiClient} that records calls and returns completed futures (no I/O). */
-    private static final class RecordingApi extends NetworkApiClient {
+    /**
+     * A {@link NetworkApi} that records the presence calls and returns completed futures (no
+     * I/O). Implementing the interface (not subclassing {@link com.loontail.network.core.api.NetworkApiClient})
+     * means no live {@code HttpClient}/selector is constructed. Only the methods presence
+     * exercises are recorded; the rest fail loudly if ever reached.
+     */
+    private static final class RecordingApi implements NetworkApi {
         Integer lastMaxPlayers;
         int statusCalls;
         NetworkStatus lastStatus;
@@ -200,10 +206,6 @@ public final class PresenceServiceStateTest {
         UUID lastClosed;
         Dtos.WorldSessionDto worldToReturn;
         Dtos.WorldSessionDto updatedToReturn;
-
-        RecordingApi() {
-            super("http://localhost", () -> null);
-        }
 
         @Override
         public CompletableFuture<Dtos.WorldSessionDto> createWorldSession(Integer maxPlayers) {
@@ -237,6 +239,119 @@ public final class PresenceServiceStateTest {
         @Override
         public CompletableFuture<Dtos.StatusResponse> heartbeat() {
             return CompletableFuture.completedFuture(new Dtos.StatusResponse("online"));
+        }
+
+        // --- Unused by presence; never invoked in these scenarios ----------
+
+        @Override
+        public CompletableFuture<Dtos.BootstrapResponse> bootstrap(
+                com.loontail.network.core.model.MinecraftSessionData session,
+                String minecraftVersion, String modVersion, String loader) {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<List<Dtos.SearchResultDto>> searchUsers(String query) {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<List<Dtos.FriendPresenceDto>> listFriends() {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<Dtos.FriendRequestDto> sendFriendRequest(UUID toUserId) {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<List<Dtos.FriendRequestDto>> incomingFriendRequests() {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<Dtos.FriendRequestDto> acceptFriendRequest(UUID requestId) {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<Dtos.FriendRequestDto> declineFriendRequest(UUID requestId) {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<Void> removeFriend(UUID userId) {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<Dtos.JoinTicketDto> createJoinTicket(UUID worldSessionId) {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<Dtos.JoinRequestDto> createJoinRequest(UUID worldSessionId) {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<List<Dtos.JoinRequestDto>> incomingJoinRequests() {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<Dtos.JoinRequestDto> acceptJoinRequest(UUID id) {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<Dtos.JoinRequestDto> declineJoinRequest(UUID id) {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<Dtos.WorldInviteDto> createInvite(UUID worldSessionId, UUID inviteeUserId) {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<List<Dtos.WorldInviteDto>> incomingInvites() {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<List<Dtos.WorldInviteDto>> outgoingInvites() {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<List<Dtos.WorldInviteDto>> pendingApprovalInvites() {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<Dtos.JoinTicketDto> acceptInvite(UUID id) {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<Dtos.WorldInviteDto> declineInvite(UUID id) {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<Dtos.WorldInviteDto> approveInvite(UUID id) {
+            throw notExercised();
+        }
+
+        @Override
+        public CompletableFuture<Void> revokeInvite(UUID id) {
+            throw notExercised();
+        }
+
+        private static UnsupportedOperationException notExercised() {
+            return new UnsupportedOperationException("not exercised by PresenceService");
         }
     }
 

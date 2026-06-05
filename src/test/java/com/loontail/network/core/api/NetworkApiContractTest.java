@@ -67,7 +67,7 @@ class NetworkApiContractTest {
         }
     }
 
-    private NetworkApiClient client() {
+    private NetworkApi client() {
         return new NetworkApiClient(baseUrl(), () -> TOKEN);
     }
 

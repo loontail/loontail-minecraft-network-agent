@@ -24,11 +24,11 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
 /**
- * Async HTTP client for the network service. Every call returns a
- * {@link CompletableFuture}; nothing here blocks the caller. Failures complete
- * exceptionally with {@link ApiException}.
+ * Async HTTP client for the network service: the sole {@link NetworkApi}
+ * implementation. Every call returns a {@link CompletableFuture}; nothing here
+ * blocks the caller. Failures complete exceptionally with {@link ApiException}.
  */
-public class NetworkApiClient {
+public class NetworkApiClient implements NetworkApi {
 
     private static final Type LIST_FRIEND_PRESENCE =
             new TypeToken<List<Dtos.FriendPresenceDto>>() {
@@ -61,6 +61,7 @@ public class NetworkApiClient {
 
     // --- Bootstrap & current user -----------------------------------------
 
+    @Override
     public CompletableFuture<Dtos.BootstrapResponse> bootstrap(
             MinecraftSessionData session,
             String minecraftVersion,
@@ -81,44 +82,53 @@ public class NetworkApiClient {
 
     // --- Friends -----------------------------------------------------------
 
+    @Override
     public CompletableFuture<List<Dtos.SearchResultDto>> searchUsers(String query) {
         String path = "/users/search?q=" + urlEncode(query);
         return request("GET", path, null, true, LIST_SEARCH);
     }
 
+    @Override
     public CompletableFuture<List<Dtos.FriendPresenceDto>> listFriends() {
         return request("GET", "/friends", null, true, LIST_FRIEND_PRESENCE);
     }
 
+    @Override
     public CompletableFuture<Dtos.FriendRequestDto> sendFriendRequest(UUID toUserId) {
         String body = gson.toJson(Map.of("toUserId", toUserId.toString()));
         return request("POST", "/friends/requests", body, true, Dtos.FriendRequestDto.class);
     }
 
+    @Override
     public CompletableFuture<List<Dtos.FriendRequestDto>> incomingFriendRequests() {
         return request("GET", "/friends/requests/incoming", null, true, LIST_FRIEND_REQUEST);
     }
 
+    @Override
     public CompletableFuture<Dtos.FriendRequestDto> acceptFriendRequest(UUID requestId) {
         return request("POST", "/friends/requests/" + requestId + "/accept", null, true,
                 Dtos.FriendRequestDto.class);
     }
 
+    @Override
     public CompletableFuture<Dtos.FriendRequestDto> declineFriendRequest(UUID requestId) {
         return request("POST", "/friends/requests/" + requestId + "/decline", null, true,
                 Dtos.FriendRequestDto.class);
     }
 
+    @Override
     public CompletableFuture<Void> removeFriend(UUID userId) {
         return request("DELETE", "/friends/" + userId, null, true, Void.class);
     }
 
     // --- Presence ----------------------------------------------------------
 
+    @Override
     public CompletableFuture<Dtos.StatusResponse> heartbeat() {
         return request("POST", "/presence/heartbeat", null, true, Dtos.StatusResponse.class);
     }
 
+    @Override
     public CompletableFuture<Dtos.StatusResponse> setStatus(NetworkStatus status, UUID worldSessionId) {
         JsonObject body = new JsonObject();
         body.addProperty("status", status.wireValue());
@@ -131,6 +141,7 @@ public class NetworkApiClient {
 
     // --- World sessions ----------------------------------------------------
 
+    @Override
     public CompletableFuture<Dtos.WorldSessionDto> createWorldSession(Integer maxPlayers) {
         JsonObject body = new JsonObject();
         if (maxPlayers != null) {
@@ -140,6 +151,7 @@ public class NetworkApiClient {
                 Dtos.WorldSessionDto.class);
     }
 
+    @Override
     public CompletableFuture<Dtos.WorldSessionDto> updateWorldSession(
             UUID id, Integer maxPlayers, String status, String invitePolicy) {
         JsonObject body = new JsonObject();
@@ -156,31 +168,37 @@ public class NetworkApiClient {
                 Dtos.WorldSessionDto.class);
     }
 
+    @Override
     public CompletableFuture<Void> closeWorldSession(UUID id) {
         return request("DELETE", "/world-sessions/" + id, null, true, Void.class);
     }
 
     // --- Join --------------------------------------------------------------
 
+    @Override
     public CompletableFuture<Dtos.JoinTicketDto> createJoinTicket(UUID worldSessionId) {
         return request("POST", "/world-sessions/" + worldSessionId + "/join-ticket", null, true,
                 Dtos.JoinTicketDto.class);
     }
 
+    @Override
     public CompletableFuture<Dtos.JoinRequestDto> createJoinRequest(UUID worldSessionId) {
         return request("POST", "/world-sessions/" + worldSessionId + "/join-requests", null, true,
                 Dtos.JoinRequestDto.class);
     }
 
+    @Override
     public CompletableFuture<List<Dtos.JoinRequestDto>> incomingJoinRequests() {
         return request("GET", "/join-requests/incoming", null, true, LIST_JOIN_REQUEST);
     }
 
+    @Override
     public CompletableFuture<Dtos.JoinRequestDto> acceptJoinRequest(UUID id) {
         return request("POST", "/join-requests/" + id + "/accept", null, true,
                 Dtos.JoinRequestDto.class);
     }
 
+    @Override
     public CompletableFuture<Dtos.JoinRequestDto> declineJoinRequest(UUID id) {
         return request("POST", "/join-requests/" + id + "/decline", null, true,
                 Dtos.JoinRequestDto.class);
@@ -189,6 +207,7 @@ public class NetworkApiClient {
     // --- Invites -----------------------------------------------------------
 
     /** Invite a user to a world. May resolve to a pending host approval. */
+    @Override
     public CompletableFuture<Dtos.WorldInviteDto> createInvite(UUID worldSessionId, UUID inviteeUserId) {
         String body = gson.toJson(Map.of("inviteeUserId", inviteeUserId.toString()));
         return request("POST", "/world-sessions/" + worldSessionId + "/invites", body, true,
@@ -196,34 +215,41 @@ public class NetworkApiClient {
     }
 
     /** Invites addressed to me that I can accept or decline. */
+    @Override
     public CompletableFuture<List<Dtos.WorldInviteDto>> incomingInvites() {
         return request("GET", "/invites/incoming", null, true, LIST_INVITE);
     }
 
     /** Invites I sent that are still pending (or awaiting host approval). */
+    @Override
     public CompletableFuture<List<Dtos.WorldInviteDto>> outgoingInvites() {
         return request("GET", "/invites/outgoing", null, true, LIST_INVITE);
     }
 
     /** Friend-of-friend invites to my world awaiting my approval as host. */
+    @Override
     public CompletableFuture<List<Dtos.WorldInviteDto>> pendingApprovalInvites() {
         return request("GET", "/invites/pending-approval", null, true, LIST_INVITE);
     }
 
     /** Accept an invite; resolves with the join ticket to connect with. */
+    @Override
     public CompletableFuture<Dtos.JoinTicketDto> acceptInvite(UUID id) {
         return request("POST", "/invites/" + id + "/accept", null, true, Dtos.JoinTicketDto.class);
     }
 
+    @Override
     public CompletableFuture<Dtos.WorldInviteDto> declineInvite(UUID id) {
         return request("POST", "/invites/" + id + "/decline", null, true, Dtos.WorldInviteDto.class);
     }
 
     /** Host approves a friend-of-friend invite, releasing it to the invitee. */
+    @Override
     public CompletableFuture<Dtos.WorldInviteDto> approveInvite(UUID id) {
         return request("POST", "/invites/" + id + "/approve", null, true, Dtos.WorldInviteDto.class);
     }
 
+    @Override
     public CompletableFuture<Void> revokeInvite(UUID id) {
         return request("DELETE", "/invites/" + id, null, true, Void.class);
     }
