@@ -14,13 +14,19 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublisher;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
-import java.net.http.HttpResponse.BodyHandlers;
+import java.net.http.HttpResponse.BodyHandler;
+import java.net.http.HttpResponse.BodySubscriber;
+import java.net.http.HttpResponse.BodySubscribers;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 /**
@@ -45,6 +51,11 @@ public class NetworkApiClient implements NetworkApi {
     private static final Type LIST_INVITE =
             new TypeToken<List<Dtos.WorldInviteDto>>() {
             }.getType();
+
+    /** Cap on the untrusted service error message rendered into the UI. */
+    private static final int MAX_ERROR_MESSAGE_CHARS = 200;
+    /** Hard cap on a single response body; past this the read fails (CWE-400 defence-in-depth). */
+    private static final long MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 
     private final String baseUrl;
     private final Supplier<String> tokenSupplier;
@@ -277,8 +288,19 @@ public class NetworkApiClient implements NetworkApi {
         }
         builder.method(method, publisher);
 
-        return httpClient.sendAsync(builder.build(), BodyHandlers.ofString(StandardCharsets.UTF_8))
+        return httpClient.sendAsync(builder.build(), limitedStringBody())
                 .thenApply(response -> this.<T>handleResponse(response, responseType));
+    }
+
+    /**
+     * A UTF-8 string body handler that aborts once the response exceeds
+     * {@link #MAX_RESPONSE_BYTES}. Wraps {@link BodySubscribers#ofString} and counts bytes as
+     * they arrive; past the cap it cancels the upstream subscription and completes exceptionally,
+     * so a pathological/hostile body can never be buffered without bound (CWE-400).
+     */
+    private static BodyHandler<String> limitedStringBody() {
+        return responseInfo -> new ByteCappedSubscriber(
+                BodySubscribers.ofString(StandardCharsets.UTF_8), MAX_RESPONSE_BYTES);
     }
 
     private <T> T handleResponse(HttpResponse<String> response, Type responseType) {
@@ -288,11 +310,16 @@ public class NetworkApiClient implements NetworkApi {
             if (responseType == Void.class) {
                 return null;
             }
+            T result;
             try {
-                return gson.fromJson(body, responseType);
+                result = gson.fromJson(body, responseType);
             } catch (JsonParseException ex) {
                 throw new ApiException(status, "invalid response from service");
             }
+            if (result == null) {
+                throw new ApiException(status, "empty response from service");
+            }
+            return result;
         }
         throw parseError(status, body);
     }
@@ -303,7 +330,7 @@ public class NetworkApiClient implements NetworkApi {
             if (root != null && root.has("error")) {
                 JsonObject error = root.getAsJsonObject("error");
                 String message = error.has("message")
-                        ? error.get("message").getAsString()
+                        ? sanitizeErrorMessage(error.get("message").getAsString())
                         : "request failed";
                 return new ApiException(status, message);
             }
@@ -313,7 +340,107 @@ public class NetworkApiClient implements NetworkApi {
         return new ApiException(status, "request failed with status " + status);
     }
 
+    /**
+     * The service error message is untrusted and surfaced into an in-game toast: strip control
+     * characters/newlines (collapsing runs to a single space) and cap the length so a hostile or
+     * buggy service cannot inject newlines or blow up the UI text (CWE-117/CWE-400).
+     */
+    private static String sanitizeErrorMessage(String raw) {
+        if (raw == null) {
+            return "request failed";
+        }
+        StringBuilder sb = new StringBuilder(Math.min(raw.length(), MAX_ERROR_MESSAGE_CHARS));
+        boolean pendingSpace = false;
+        for (int i = 0; i < raw.length() && sb.length() < MAX_ERROR_MESSAGE_CHARS; i++) {
+            char c = raw.charAt(i);
+            if (Character.isISOControl(c) || Character.isWhitespace(c)) {
+                pendingSpace = sb.length() > 0;
+                continue;
+            }
+            if (pendingSpace) {
+                sb.append(' ');
+                pendingSpace = false;
+            }
+            sb.append(c);
+        }
+        return sb.isEmpty() ? "request failed" : sb.toString();
+    }
+
     private static String urlEncode(String value) {
         return java.net.URLEncoder.encode(value, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Delegating {@link BodySubscriber} that fails once more than {@code maxBytes} have arrived.
+     * It tallies the bytes of each delivered {@link ByteBuffer} (without consuming them) before
+     * forwarding to the wrapped subscriber; on overflow it cancels the subscription and completes
+     * the body exceptionally with an {@link ApiException}.
+     */
+    private static final class ByteCappedSubscriber implements BodySubscriber<String> {
+
+        private final BodySubscriber<String> delegate;
+        private final long maxBytes;
+        private final AtomicLong received = new AtomicLong();
+        private final CompletableFuture<String> body = new CompletableFuture<>();
+        private volatile Flow.Subscription subscription;
+        private volatile boolean overflowed;
+
+        ByteCappedSubscriber(BodySubscriber<String> delegate, long maxBytes) {
+            this.delegate = delegate;
+            this.maxBytes = maxBytes;
+            delegate.getBody().whenComplete((value, error) -> {
+                if (error != null) {
+                    body.completeExceptionally(error);
+                } else {
+                    body.complete(value);
+                }
+            });
+        }
+
+        @Override
+        public CompletionStage<String> getBody() {
+            return body;
+        }
+
+        @Override
+        public void onSubscribe(Flow.Subscription subscription) {
+            this.subscription = subscription;
+            delegate.onSubscribe(subscription);
+        }
+
+        @Override
+        public void onNext(List<ByteBuffer> item) {
+            if (overflowed) {
+                return;
+            }
+            long total = 0;
+            for (ByteBuffer buffer : item) {
+                total += buffer.remaining();
+            }
+            if (received.addAndGet(total) > maxBytes) {
+                overflowed = true;
+                Flow.Subscription sub = subscription;
+                if (sub != null) {
+                    sub.cancel();
+                }
+                body.completeExceptionally(
+                        new ApiException(0, "response exceeded " + maxBytes + " bytes"));
+                return;
+            }
+            delegate.onNext(item);
+        }
+
+        @Override
+        public void onError(Throwable throwable) {
+            delegate.onError(throwable);
+            body.completeExceptionally(throwable);
+        }
+
+        @Override
+        public void onComplete() {
+            if (!overflowed) {
+                delegate.onComplete();
+            }
+        }
     }
 }

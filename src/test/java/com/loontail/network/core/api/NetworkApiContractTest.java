@@ -157,18 +157,57 @@ class NetworkApiContractTest {
     }
 
     /**
-     * CHARACTERIZATION (current behavior, NOT the desired one): a 2xx with an empty body decodes
-     * to {@code null} for a non-{@code Void} DTO rather than raising {@link ApiException}. W4-T05
-     * changes this to {@code ApiException(status, "empty response from service")}; when that lands,
-     * flip this assertion. Pinning it here makes the later behavior change attributable.
+     * W4-T05 hardening: a 2xx with an empty body (here a 204) on a non-{@code Void} call now
+     * completes exceptionally with {@code ApiException(status, "empty response from service")}
+     * instead of handing callers a {@code null} DTO they would NPE on. (Was a null-DTO
+     * characterization in W3-T05; flipped here so the change is attributable.)
      */
     @Test
-    void emptyResponseBodyCurrentlyYieldsANullDto() throws Exception {
+    void emptyResponseBodyRaisesApiException() {
         respond("/presence/heartbeat", 204, null);
 
-        Dtos.StatusResponse response = client().heartbeat().get(5, TimeUnit.SECONDS);
+        ExecutionException thrown = assertThrows(ExecutionException.class,
+                () -> client().heartbeat().get(5, TimeUnit.SECONDS));
 
-        assertNull(response,
-                "TODAY: an empty/204 body yields a null DTO (W4 will make this an ApiException)");
+        ApiException api = assertInstanceOf(ApiException.class, thrown.getCause(),
+                "an empty 2xx body completes exceptionally with ApiException, not a null DTO");
+        assertEquals("empty response from service", api.getMessage(),
+                "the empty-body ApiException carries a stable message");
+    }
+
+    @Test
+    void untrustedErrorMessageIsStrippedOfControlCharsAndCapped() {
+        String hostile = "line one\nline two\tcol\r\ninjected" + "X".repeat(500);
+        respond("/presence/heartbeat", 400,
+                "{\"error\":{\"message\":" + jsonString(hostile) + "}}");
+
+        ExecutionException thrown = assertThrows(ExecutionException.class,
+                () -> client().heartbeat().get(5, TimeUnit.SECONDS));
+
+        ApiException api = assertInstanceOf(ApiException.class, thrown.getCause());
+        String message = api.getMessage();
+        assertFalse(message.contains("\n"), "newlines are stripped from the surfaced message");
+        assertFalse(message.contains("\r"), "carriage returns are stripped");
+        assertFalse(message.contains("\t"), "tabs are stripped");
+        assertTrue(message.length() <= 200, "the message is capped at 200 chars, was " + message.length());
+        assertTrue(message.startsWith("line one line two col injected"),
+                "control runs collapse to single spaces, the visible text is preserved");
+    }
+
+    @Test
+    void anOversizedResponseBodyFailsInsteadOfBufferingUnbounded() {
+        // why: the body cap is 4 MiB; a 5 MiB 2xx body must complete the call exceptionally
+        // (CWE-400 defence-in-depth) rather than be buffered whole.
+        respond("/presence/heartbeat", 200, "{\"status\":\"" + "A".repeat(5 * 1024 * 1024) + "\"}");
+
+        assertThrows(ExecutionException.class,
+                () -> client().heartbeat().get(10, TimeUnit.SECONDS),
+                "a response past the byte cap fails rather than buffering without bound");
+    }
+
+    /** Minimal JSON string literal (quoted + the two escapes our payloads use). */
+    private static String jsonString(String raw) {
+        return "\"" + raw.replace("\\", "\\\\").replace("\"", "\\\"")
+                .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + "\"";
     }
 }
