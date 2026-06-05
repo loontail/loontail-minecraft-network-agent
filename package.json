@@ -1,0 +1,27 @@
+{
+  "name": "@loontail/minecraft-network-agent",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Dev scripts for the Loontail Minecraft Network agent: launch any Minecraft version with the agent attached, one or many clients.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.11 <25"
+  },
+  "scripts": {
+    "launch": "tsx scripts/launch.ts",
+    "build:agent": "powershell -ExecutionPolicy Bypass -File build-agent.ps1",
+    "clean": "tsx scripts/clean.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check ./scripts",
+    "format": "biome format --write ./scripts"
+  },
+  "dependencies": {
+    "@loontail/minecraft-kit": "0.8.14"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "@types/node": "^20.14.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}

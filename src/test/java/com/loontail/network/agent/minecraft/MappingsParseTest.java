@@ -1,0 +1,87 @@
+package com.loontail.network.agent.minecraft;
+
+import com.loontail.network.agent.test.Assert;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.Set;
+import java.util.stream.Stream;
+
+/**
+ * Exercises the ProGuard parser through {@link Mappings#load} with a tiny synthetic
+ * client.txt: a class header, a field line, a no-prefix method, a method carrying the
+ * optional {@code start:end:} line-number prefix, a class kept for class-only mapping,
+ * and the miss-throws contract of {@code obf*}.
+ */
+public final class MappingsParseTest {
+
+    private static final String MINECRAFT = "net.minecraft.client.Minecraft";
+    private static final String LEVEL = "net.minecraft.world.level.Level";
+
+    private static final String CLIENT_TXT = """
+            net.minecraft.client.Minecraft -> abc:
+                net.minecraft.client.gui.Font font -> e
+                net.minecraft.client.Minecraft getInstance() -> Q
+                123:130:void fill(int,int,int,int,int) -> m
+            net.minecraft.world.level.Level -> xyz:
+                long gameTime -> g
+            """;
+
+    public static void run() throws IOException {
+        Path root = Files.createTempDirectory("loontail-mappings-parse");
+        try {
+            Path versionDir = root.resolve("versions").resolve("1.21.4");
+            Files.createDirectories(versionDir);
+            Files.writeString(versionDir.resolve("client.txt"), CLIENT_TXT, StandardCharsets.UTF_8);
+
+            Mappings.Loaded loaded = Mappings.load(root, "1.21.4", Set.of(MINECRAFT));
+            Assert.isTrue(loaded.usable(), "synthetic client.txt parses");
+            Mappings mappings = loaded.mappings();
+
+            Assert.equals("abc", mappings.obfClass(MINECRAFT), "class header maps to obf name");
+            Assert.equals("e", mappings.obfField(MINECRAFT, "font"), "field maps to obf name");
+            Assert.equals("Q", mappings.obfMethod(MINECRAFT, "getInstance()"),
+                    "no-prefix method maps to obf name");
+            Assert.equals("m", mappings.obfMethod(MINECRAFT, "fill(int,int,int,int,int)"),
+                    "line-number-prefixed method maps to obf name");
+
+            // Class headers are recorded for every class, even when members are not kept.
+            Assert.equals("xyz", mappings.obfClass(LEVEL), "non-kept class still maps its name");
+            assertThrows(() -> mappings.obfField(LEVEL, "gameTime"),
+                    "members of a non-kept class are not stored");
+
+            // A real (non-identity) table throws on a miss instead of echoing the name.
+            assertThrows(() -> mappings.obfClass("net.minecraft.Nope"), "unmapped class throws");
+            assertThrows(() -> mappings.obfMethod(MINECRAFT, "noSuch()"), "unmapped method throws");
+        } finally {
+            deleteRecursively(root);
+        }
+    }
+
+    private static void assertThrows(Runnable action, String message) {
+        try {
+            action.run();
+            Assert.fail(message + " — expected IllegalStateException");
+        } catch (IllegalStateException expected) {
+            // ok
+        }
+    }
+
+    private static void deleteRecursively(Path root) throws IOException {
+        if (!Files.exists(root)) {
+            return;
+        }
+        try (Stream<Path> walk = Files.walk(root)) {
+            walk.sorted(Comparator.reverseOrder()).forEach(path -> {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException ignored) {
+                    // best-effort cleanup of the temp fixture
+                }
+            });
+        }
+    }
+}

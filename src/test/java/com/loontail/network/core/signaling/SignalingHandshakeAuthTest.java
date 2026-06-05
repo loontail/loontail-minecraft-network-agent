@@ -1,0 +1,78 @@
+package com.loontail.network.core.signaling;
+
+import com.loontail.network.agent.test.Assert;
+import com.loontail.network.core.api.Dtos;
+import com.sun.net.httpserver.HttpServer;
+
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Pins the signaling WebSocket handshake auth contract: the network session token
+ * must travel in the {@code Authorization: Bearer} header and must NOT appear in
+ * the request URL (no {@code ?token=}). A tiny loopback HTTP server captures the
+ * upgrade request; the handshake is expected to fail (we answer 400), but by then
+ * the client has already put its auth on the wire. Guards against a regression to
+ * a query-param token — which the service would reject and which leaks the secret
+ * into proxy/access logs (the bug class that broke signaling + relay-join once).
+ */
+public final class SignalingHandshakeAuthTest {
+
+    private static final String TOKEN = "regression-test-token-abc123";
+
+    public static void run() throws Exception {
+        HttpServer server =
+                HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        AtomicReference<String> authHeader = new AtomicReference<>();
+        AtomicReference<URI> requestUri = new AtomicReference<>();
+        CountDownLatch received = new CountDownLatch(1);
+
+        server.createContext("/signaling", exchange -> {
+            authHeader.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            requestUri.set(exchange.getRequestURI());
+            received.countDown();
+            exchange.sendResponseHeaders(400, -1); // refuse the upgrade; we have what we need
+            exchange.close();
+        });
+        server.start();
+
+        int port = server.getAddress().getPort();
+        SignalingClient client =
+                new SignalingClient("ws://127.0.0.1:" + port, () -> TOKEN, new NoopListener());
+        try {
+            client.connect();
+            Assert.isTrue(received.await(5, TimeUnit.SECONDS),
+                    "signaling client sent a handshake to the server");
+            Assert.equals("Bearer " + TOKEN, authHeader.get(),
+                    "token travels in the Authorization header");
+            Assert.equals("/signaling", requestUri.get().getPath(),
+                    "handshake hits the /signaling path");
+            Assert.isNull(requestUri.get().getRawQuery(),
+                    "token must NOT be in the URL (no ?token= leak)");
+        } finally {
+            client.disconnect();
+            server.stop(0);
+        }
+    }
+
+    /** A listener that ignores everything — the handshake never reaches event dispatch. */
+    private static final class NoopListener implements ServerEventListener {
+        @Override public void onFriendRequest(UUID r, Dtos.UserDto u) {}
+        @Override public void onFriendRequestAccepted(UUID r, Dtos.UserDto u) {}
+        @Override public void onJoinRequest(UUID r, UUID w, Dtos.UserDto u) {}
+        @Override public void onJoinRequestAccepted(UUID r, Dtos.JoinTicketDto t) {}
+        @Override public void onJoinRequestDeclined(UUID r) {}
+        @Override public void onGuestArriving(UUID r, UUID w, Dtos.UserDto u) {}
+        @Override public void onWorldInvite(UUID i, UUID w, Dtos.UserDto a, Dtos.UserDto h) {}
+        @Override public void onInviteApprovalRequest(UUID i, UUID w, Dtos.UserDto a, Dtos.UserDto b) {}
+        @Override public void onFriendRequestDeclined(UUID r) {}
+        @Override public void onFriendRemoved(UUID u) {}
+        @Override public void onPresenceUpdate(UUID u) {}
+        @Override public void onWorldPolicyChanged(UUID w, String p) {}
+    }
+}

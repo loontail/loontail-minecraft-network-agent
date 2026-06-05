@@ -1,0 +1,82 @@
+{
+    "loontail.network.manage.title": "Управление миром",
+
+    "loontail.network.conn.offline": "Не в сети",
+    "loontail.network.conn.connecting": "Подключение",
+    "loontail.network.conn.online": "В сети",
+
+    "loontail.network.tab.friends": "Друзья",
+    "loontail.network.tab.activity": "События",
+
+    "loontail.network.status.offline": "Не в сети",
+    "loontail.network.status.online": "В сети",
+    "loontail.network.status.inWorld": "В мире",
+    "loontail.network.status.joinable": "Открыт для входа",
+    "loontail.network.status.connected": "В мире игрока",
+    "loontail.network.status.in_your_world": "В вашем мире",
+
+    "loontail.network.action.add": "Добавить",
+    "loontail.network.action.added": "Запрошено",
+    "loontail.network.action.friend": "Друг",
+    "loontail.network.action.join": "Войти",
+    "loontail.network.action.ask": "Запросить вход",
+    "loontail.network.action.invite": "Пригласить",
+    "loontail.network.action.accept": "Принять",
+    "loontail.network.action.decline": "Отклонить",
+    "loontail.network.action.approve": "Одобрить",
+    "loontail.network.action.op": "Выдать оператора",
+    "loontail.network.action.deop": "Снять оператора",
+    "loontail.network.action.kick": "Кикнуть",
+
+    "loontail.network.find.placeholder": "Поиск игроков по нику…",
+    "loontail.network.find.empty": "Игроки не найдены.",
+
+    "loontail.network.state.loading": "Загрузка",
+    "loontail.network.state.error.title": "Что-то пошло не так",
+    "loontail.network.state.offline.title": "Нет подключения",
+
+    "loontail.network.friends.empty.title": "Друзей пока нет",
+
+    "loontail.network.inbox.empty.title": "Всё прочитано",
+    "loontail.network.inbox.friend_sub": "Хочет добавить вас в друзья",
+    "loontail.network.inbox.join_sub": "Хочет войти в ваш мир",
+    "loontail.network.inbox.invite_sub": "Пригласил вас в мир игрока %s",
+    "loontail.network.inbox.approval_sub": "%s хочет привести его",
+
+    "loontail.network.manage.no_players.title": "Здесь пока никого нет",
+    "loontail.network.manage.operator": "ОП",
+    "loontail.network.manage.kick_reason": "Хост удалил вас из этого мира.",
+
+    "loontail.network.settings.free_join": "Свободный вход (без подтверждения)",
+    "loontail.network.settings.fof": "Приглашения «друг друга»",
+    "loontail.network.settings.commands": "Разрешить команды (читы)",
+
+    "loontail.network.toast.friend_request": "Запрос в друзья",
+    "loontail.network.toast.friend_request.body": "%s хочет добавить вас в друзья",
+    "loontail.network.toast.friend_accepted": "Друг добавлен",
+    "loontail.network.toast.friend_accepted.body": "%s принял ваш запрос в друзья",
+    "loontail.network.toast.join_request": "Запрос на вход",
+    "loontail.network.toast.join_request.body": "%s хочет войти в ваш мир",
+    "loontail.network.toast.join_accepted": "Вход разрешён",
+    "loontail.network.toast.join_accepted.body": "Подключение к миру…",
+    "loontail.network.toast.join_declined": "Вход отклонён",
+    "loontail.network.toast.join_declined.body": "Ваш запрос на вход отклонён",
+    "loontail.network.toast.join_failed": "Не удалось подключиться",
+    "loontail.network.toast.join_failed.body": "Подключение к миру друга не состоялось",
+    "loontail.network.toast.leave_to_join": "Заходим к другу",
+    "loontail.network.toast.leave_to_join.body": "Сохраняю мир и подключаюсь…",
+    "loontail.network.toast.invite": "Приглашение в мир",
+    "loontail.network.toast.invite.body": "%s пригласил вас в свой мир",
+    "loontail.network.toast.invite_approval": "Приглашение требует одобрения",
+    "loontail.network.toast.invite_approval.body": "%s хочет привести %s в ваш мир",
+    "loontail.network.toast.request_sent": "Запрос отправлен",
+    "loontail.network.toast.request_sent.body": "Хоста попросят впустить вас",
+    "loontail.network.toast.invite_sent": "Приглашение отправлено",
+    "loontail.network.toast.invite_sent.body": "Ваш друг приглашён в мир",
+    "loontail.network.toast.lan_failed": "Не удалось открыть для сети",
+    "loontail.network.toast.lan_failed.body": "Размещение этого мира в сети недоступно",
+    "loontail.network.toast.error": "Сетевая ошибка",
+    "loontail.network.toast.connected": "Loontail Network подключён",
+
+    "loontail.network.error.unavailable": "Сервис Loontail Network недоступен"
+}

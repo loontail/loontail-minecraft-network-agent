@@ -1,0 +1,82 @@
+{
+    "loontail.network.manage.title": "World Management",
+
+    "loontail.network.conn.offline": "Offline",
+    "loontail.network.conn.connecting": "Connecting",
+    "loontail.network.conn.online": "Online",
+
+    "loontail.network.tab.friends": "Friends",
+    "loontail.network.tab.activity": "Activity",
+
+    "loontail.network.status.offline": "Offline",
+    "loontail.network.status.online": "Online",
+    "loontail.network.status.inWorld": "In world",
+    "loontail.network.status.joinable": "Joinable",
+    "loontail.network.status.connected": "In their world",
+    "loontail.network.status.in_your_world": "In your world",
+
+    "loontail.network.action.add": "Add",
+    "loontail.network.action.added": "Requested",
+    "loontail.network.action.friend": "Friend",
+    "loontail.network.action.join": "Join",
+    "loontail.network.action.ask": "Ask to join",
+    "loontail.network.action.invite": "Invite",
+    "loontail.network.action.accept": "Accept",
+    "loontail.network.action.decline": "Decline",
+    "loontail.network.action.approve": "Approve",
+    "loontail.network.action.op": "Make op",
+    "loontail.network.action.deop": "Remove op",
+    "loontail.network.action.kick": "Kick",
+
+    "loontail.network.find.placeholder": "Search players by name…",
+    "loontail.network.find.empty": "No players found.",
+
+    "loontail.network.state.loading": "Loading",
+    "loontail.network.state.error.title": "Something went wrong",
+    "loontail.network.state.offline.title": "Not connected",
+
+    "loontail.network.friends.empty.title": "No friends yet",
+
+    "loontail.network.inbox.empty.title": "You're all caught up",
+    "loontail.network.inbox.friend_sub": "Wants to be your friend",
+    "loontail.network.inbox.join_sub": "Wants to join your world",
+    "loontail.network.inbox.invite_sub": "Invited you to %s's world",
+    "loontail.network.inbox.approval_sub": "%s wants to bring them in",
+
+    "loontail.network.manage.no_players.title": "No one's here yet",
+    "loontail.network.manage.operator": "OP",
+    "loontail.network.manage.kick_reason": "You were removed from this world by the host.",
+
+    "loontail.network.settings.free_join": "Free join (no approval needed)",
+    "loontail.network.settings.fof": "Allow friend-of-friend invites",
+    "loontail.network.settings.commands": "Allow commands (cheats)",
+
+    "loontail.network.toast.friend_request": "Friend request",
+    "loontail.network.toast.friend_request.body": "%s wants to be your friend",
+    "loontail.network.toast.friend_accepted": "Friend added",
+    "loontail.network.toast.friend_accepted.body": "%s accepted your friend request",
+    "loontail.network.toast.join_request": "Join request",
+    "loontail.network.toast.join_request.body": "%s wants to join your world",
+    "loontail.network.toast.join_accepted": "Join accepted",
+    "loontail.network.toast.join_accepted.body": "Connecting to the world…",
+    "loontail.network.toast.join_declined": "Join declined",
+    "loontail.network.toast.join_declined.body": "Your join request was declined",
+    "loontail.network.toast.join_failed": "Couldn't join",
+    "loontail.network.toast.join_failed.body": "The connection to your friend's world didn't go through",
+    "loontail.network.toast.leave_to_join": "Joining your friend",
+    "loontail.network.toast.leave_to_join.body": "Saving your world and connecting…",
+    "loontail.network.toast.invite": "World invite",
+    "loontail.network.toast.invite.body": "%s invited you to their world",
+    "loontail.network.toast.invite_approval": "Invite needs approval",
+    "loontail.network.toast.invite_approval.body": "%s wants to bring %s into your world",
+    "loontail.network.toast.request_sent": "Request sent",
+    "loontail.network.toast.request_sent.body": "The host will be asked to let you in",
+    "loontail.network.toast.invite_sent": "Invite sent",
+    "loontail.network.toast.invite_sent.body": "Your friend was invited to the world",
+    "loontail.network.toast.lan_failed": "Couldn't open to LAN",
+    "loontail.network.toast.lan_failed.body": "Hosting on the network is unavailable for this world",
+    "loontail.network.toast.error": "Network error",
+    "loontail.network.toast.connected": "Loontail Network connected",
+
+    "loontail.network.error.unavailable": "Loontail Network service is unavailable"
+}

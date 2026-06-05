@@ -1,0 +1,250 @@
+package com.loontail.network.core.presence;
+
+import com.loontail.network.agent.test.Assert;
+import com.loontail.network.core.api.Dtos;
+import com.loontail.network.core.api.NetworkApiClient;
+import com.loontail.network.core.model.NetworkStatus;
+import com.loontail.network.core.session.NetworkSessionManager;
+
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+
+/**
+ * Pins the host world-session state machine that gates relay/advertising. Uses a
+ * recording {@link NetworkApiClient} returning completed futures and an authentication
+ * stub, so transitions run synchronously and fully offline: {@code openWorld} sets the
+ * world/lan-port/joinable state and the right status; {@code setJoinable}/
+ * {@code updateWorldSettings} update it; {@code closeWorld} clears it; and an
+ * unauthenticated session never issues a remote call (no impossible local state).
+ */
+public final class PresenceServiceStateTest {
+
+    private static final UUID WORLD = UUID.fromString("33333333-3333-3333-3333-333333333333");
+
+    public static void run() {
+        initialStateIsNotHosting();
+        openWorldSetsHostingState();
+        openWorldJoinableAdvertisesJoinable();
+        setJoinableUpdatesStatusWhileHosting();
+        updateWorldSettingsAppliesInvitePolicy();
+        updateWorldSettingsIsNoopWhenNotHosting();
+        closeWorldClearsState();
+        unauthenticatedSkipsRemoteCalls();
+        unauthenticatedWhileHostingSkipsRemoteCalls();
+    }
+
+    private static void initialStateIsNotHosting() {
+        withPresence((api, session, presence) -> {
+            Assert.isFalse(presence.isHostingWorld(), "fresh service is not hosting");
+            Assert.isFalse(presence.isJoinable(), "fresh service is not joinable");
+            Assert.isNull(presence.currentWorld(), "no world before openWorld");
+            Assert.isNull(presence.currentWorldSessionId(), "no world id before openWorld");
+            Assert.equals(-1, presence.lanPort(), "no lan port before openWorld");
+        });
+    }
+
+    private static void openWorldSetsHostingState() {
+        withPresence((api, session, presence) -> {
+            api.worldToReturn = world("host_only");
+            UUID id = presence.openWorld(false, 25565).join();
+
+            Assert.equals(WORLD, id, "openWorld resolves with the new world id");
+            Assert.isTrue(presence.isHostingWorld(), "openWorld sets hosting state");
+            Assert.equals(WORLD, presence.currentWorldSessionId(), "world id is recorded");
+            Assert.equals(25565, presence.lanPort(), "lan port is recorded");
+            Assert.isFalse(presence.isJoinable(), "approval-only world is not joinable");
+            Assert.equals(Integer.valueOf(5), api.lastMaxPlayers, "world created with the fixed cap");
+            Assert.equals(NetworkStatus.IN_WORLD, api.lastStatus, "approval-only advertises IN_WORLD");
+            Assert.equals(WORLD, api.lastStatusWorld, "status carries the world id");
+        });
+    }
+
+    private static void openWorldJoinableAdvertisesJoinable() {
+        withPresence((api, session, presence) -> {
+            api.worldToReturn = world("host_only");
+            presence.openWorld(true, 25565).join();
+            Assert.isTrue(presence.isJoinable(), "free-join world is joinable");
+            Assert.equals(NetworkStatus.JOINABLE, api.lastStatus, "free-join advertises JOINABLE");
+        });
+    }
+
+    private static void setJoinableUpdatesStatusWhileHosting() {
+        withPresence((api, session, presence) -> {
+            api.worldToReturn = world("host_only");
+            presence.openWorld(false, 25565).join();
+            int statusCallsBefore = api.statusCalls;
+
+            presence.setJoinable(true);
+            Assert.isTrue(presence.isJoinable(), "setJoinable flips the local flag");
+            Assert.equals(statusCallsBefore + 1, api.statusCalls, "setJoinable issues one status update");
+            Assert.equals(NetworkStatus.JOINABLE, api.lastStatus, "setJoinable advertises JOINABLE");
+            Assert.equals(WORLD, api.lastStatusWorld, "status update targets the open world");
+        });
+    }
+
+    private static void updateWorldSettingsAppliesInvitePolicy() {
+        withPresence((api, session, presence) -> {
+            api.worldToReturn = world("host_only");
+            presence.openWorld(false, 25565).join();
+            api.updatedToReturn = world("friends_of_friends");
+
+            Dtos.WorldSessionDto result =
+                    presence.updateWorldSettings(null, "friends_of_friends").join();
+            Assert.equals(1, api.updateCalls, "updateWorldSettings issues one update");
+            Assert.equals("friends_of_friends", api.lastInvitePolicy, "the invite policy is forwarded");
+            Assert.equals("friends_of_friends", result.invitePolicyOrDefault(), "result carries the policy");
+            Assert.equals("friends_of_friends", presence.currentWorld().invitePolicyOrDefault(),
+                    "the cached world is updated");
+        });
+    }
+
+    private static void updateWorldSettingsIsNoopWhenNotHosting() {
+        withPresence((api, session, presence) -> {
+            Dtos.WorldSessionDto result = presence.updateWorldSettings(null, "friends_of_friends").join();
+            Assert.isNull(result, "not hosting returns the (null) cached world");
+            Assert.equals(0, api.updateCalls, "not hosting issues no update call");
+        });
+    }
+
+    private static void closeWorldClearsState() {
+        withPresence((api, session, presence) -> {
+            api.worldToReturn = world("host_only");
+            presence.openWorld(true, 25565).join();
+
+            presence.closeWorld();
+            Assert.isFalse(presence.isHostingWorld(), "closeWorld clears hosting state");
+            Assert.isNull(presence.currentWorld(), "closeWorld clears the cached world");
+            Assert.isNull(presence.currentWorldSessionId(), "closeWorld clears the world id");
+            Assert.equals(-1, presence.lanPort(), "closeWorld clears the lan port");
+            Assert.isFalse(presence.isJoinable(), "closeWorld clears the joinable flag");
+            Assert.equals(1, api.closeCalls, "closeWorld closes the remote session once");
+            Assert.equals(WORLD, api.lastClosed, "the right world session is closed");
+        });
+    }
+
+    private static void unauthenticatedSkipsRemoteCalls() {
+        RecordingApi api = new RecordingApi();
+        FakeSession session = new FakeSession();
+        session.authenticated = false;
+        PresenceService presence = new PresenceService(api, session);
+        try {
+            presence.setJoinable(true);
+            Assert.isTrue(presence.isJoinable(), "setJoinable updates the local flag even unauthenticated");
+            Assert.equals(0, api.statusCalls, "setJoinable issues no remote call when not hosting");
+
+            presence.closeWorld();
+            Assert.equals(0, api.closeCalls, "closeWorld issues no remote call when not hosting");
+        } finally {
+            presence.shutdown();
+        }
+    }
+
+    /**
+     * Opens a world while authenticated, then drops authentication, so {@code setJoinable} and
+     * {@code closeWorld} can only avoid the remote call via the auth guard (the world id is
+     * non-null) — pinning that guard, which a not-hosting scenario would short-circuit past.
+     */
+    private static void unauthenticatedWhileHostingSkipsRemoteCalls() {
+        withPresence((api, session, presence) -> {
+            api.worldToReturn = world("host_only");
+            presence.openWorld(false, 25565).join();
+            int statusCallsWhileHosting = api.statusCalls;
+
+            session.authenticated = false;
+
+            presence.setJoinable(true);
+            Assert.isTrue(presence.isJoinable(), "setJoinable updates the local flag even unauthenticated");
+            Assert.equals(statusCallsWhileHosting, api.statusCalls,
+                    "the auth guard blocks setJoinable's remote call while still hosting");
+
+            presence.closeWorld();
+            Assert.equals(0, api.closeCalls,
+                    "the auth guard blocks closeWorld's remote call though a world was open");
+            Assert.isFalse(presence.isHostingWorld(), "closeWorld still clears local state when unauthenticated");
+        });
+    }
+
+    // --- fixtures ---------------------------------------------------------
+
+    @FunctionalInterface
+    private interface Scenario {
+        void run(RecordingApi api, FakeSession session, PresenceService presence);
+    }
+
+    /** Build an authenticated service with recording fakes, run the scenario, always shut it down. */
+    private static void withPresence(Scenario scenario) {
+        RecordingApi api = new RecordingApi();
+        FakeSession session = new FakeSession();
+        PresenceService presence = new PresenceService(api, session);
+        try {
+            scenario.run(api, session, presence);
+        } finally {
+            presence.shutdown();
+        }
+    }
+
+    private static Dtos.WorldSessionDto world(String invitePolicy) {
+        return new Dtos.WorldSessionDto(WORLD, UUID.randomUUID(), "open", 5, 0, invitePolicy, null, null);
+    }
+
+    /** A {@link NetworkApiClient} that records calls and returns completed futures (no I/O). */
+    private static final class RecordingApi extends NetworkApiClient {
+        Integer lastMaxPlayers;
+        int statusCalls;
+        NetworkStatus lastStatus;
+        UUID lastStatusWorld;
+        int updateCalls;
+        String lastInvitePolicy;
+        int closeCalls;
+        UUID lastClosed;
+        Dtos.WorldSessionDto worldToReturn;
+        Dtos.WorldSessionDto updatedToReturn;
+
+        RecordingApi() {
+            super("http://localhost", () -> null);
+        }
+
+        @Override
+        public CompletableFuture<Dtos.WorldSessionDto> createWorldSession(Integer maxPlayers) {
+            lastMaxPlayers = maxPlayers;
+            return CompletableFuture.completedFuture(worldToReturn);
+        }
+
+        @Override
+        public CompletableFuture<Dtos.StatusResponse> setStatus(NetworkStatus status, UUID worldSessionId) {
+            statusCalls++;
+            lastStatus = status;
+            lastStatusWorld = worldSessionId;
+            return CompletableFuture.completedFuture(new Dtos.StatusResponse(status.wireValue()));
+        }
+
+        @Override
+        public CompletableFuture<Dtos.WorldSessionDto> updateWorldSession(
+                UUID id, Integer maxPlayers, String status, String invitePolicy) {
+            updateCalls++;
+            lastInvitePolicy = invitePolicy;
+            return CompletableFuture.completedFuture(updatedToReturn);
+        }
+
+        @Override
+        public CompletableFuture<Void> closeWorldSession(UUID id) {
+            closeCalls++;
+            lastClosed = id;
+            return CompletableFuture.completedFuture(null);
+        }
+
+        @Override
+        public CompletableFuture<Dtos.StatusResponse> heartbeat() {
+            return CompletableFuture.completedFuture(new Dtos.StatusResponse("online"));
+        }
+    }
+
+    private static final class FakeSession extends NetworkSessionManager {
+        boolean authenticated = true;
+
+        @Override
+        public boolean isAuthenticated() {
+            return authenticated;
+        }
+    }
+}

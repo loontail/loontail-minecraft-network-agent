@@ -1,0 +1,54 @@
+plugins {
+    id 'java'
+}
+
+version = project.agent_version
+group = project.maven_group
+
+base {
+    archivesName = 'loontail-minecraft-network-agent'
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // Gson + ASM are vendored under libs/ (so the build is fully offline) and
+    // bundled into the agent jar (see the jar task) so the agent is self-contained
+    // on a vanilla classpath. Gson does the JSON; ASM instruments Minecraft's
+    // Screen class to embed the network UI in-game.
+    implementation files("libs/gson-${project.gson_version}.jar")
+    implementation files('libs/asm-9.10.1.jar')
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.encoding = 'UTF-8'
+    it.options.release = 21
+}
+
+jar {
+    // The Java Agent contract: premain/agentmain entry points and a self-contained
+    // classpath. The jar bundles Gson so vanilla Minecraft needs no extra jars.
+    manifest {
+        attributes(
+                'Premain-Class': 'com.loontail.network.agent.LoontailNetworkAgent',
+                'Can-Redefine-Classes': 'false',
+                'Can-Retransform-Classes': 'false',
+                'Implementation-Title': 'Loontail Minecraft Network Agent',
+                'Implementation-Version': project.version
+        )
+    }
+    from {
+        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}

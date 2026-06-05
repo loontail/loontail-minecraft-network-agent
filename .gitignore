@@ -1,0 +1,18 @@
+.gradle/
+build/
+bin/
+*.class
+.idea/
+*.iml
+
+# Node tooling for the launch scripts (scripts/). The lockfile is committed.
+node_modules/
+
+# Generated launcher state: per-version base installs + per-client game dirs
+# (junctions + local state).
+tests/base/
+tests/clients/
+
+# Cached Mojang mappings + client jars (verify-versions.ps1 / verify-nextgen-jar.ps1).
+# Never committed: Mojang's licence forbids redistributing the complete, unmodified client.txt.
+.mappings/
