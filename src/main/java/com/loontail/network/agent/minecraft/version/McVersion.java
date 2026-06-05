@@ -21,7 +21,9 @@ import java.util.regex.Pattern;
  *
  * <p>Ordering is by family (release &lt; calendar &lt; unknown) then the numeric parts — a
  * {@code releaseTime} proxy, so {@code 26.1} sorts after {@code 1.21.11} despite the smaller
- * leading number.
+ * leading number. Within an equal {@code year.drop.patch}, a calendar pre-release
+ * ({@code -pre/-rc/-snapshot-N}) sorts just below its target patch, ordered by {@code N}
+ * ({@code 26.1-pre-1 < 26.1-pre-9 < 26.1}).
  */
 public final class McVersion implements Comparable<McVersion> {
 
@@ -36,18 +38,28 @@ public final class McVersion implements Comparable<McVersion> {
     /** Mojang dropped obfuscation at 26.1-snapshot-1; calendar year >= this is deobfuscated. */
     private static final int CALENDAR_DEOBFUSCATED_YEAR = 26;
 
+    /**
+     * A final (non-pre-release) build sorts above every pre-release of the same patch. A pre-release
+     * carries its {@code -pre/-rc/-snapshot-N} ordinal ({@code >= 1}); this sentinel marks "no
+     * pre-release suffix", so it ranks last within an equal {@code (family,major,minor,patch)} tuple.
+     */
+    private static final int FINAL_RELEASE = Integer.MAX_VALUE;
+
     private final Family family;
-    private final int major;   // RELEASE: 1; CALENDAR: year; UNKNOWN: NEWEST
-    private final int minor;   // RELEASE: release; CALENDAR: drop; UNKNOWN: 0
-    private final int patch;   // RELEASE/CALENDAR patch (-1 for a calendar pre-release)
+    private final int major;        // RELEASE: 1; CALENDAR: year; UNKNOWN: NEWEST
+    private final int minor;        // RELEASE: release; CALENDAR: drop; UNKNOWN: 0
+    private final int patch;        // RELEASE/CALENDAR patch (the TARGET patch for a calendar pre-release)
+    private final int prerelease;   // pre/rc/snapshot ordinal; FINAL_RELEASE for a non-pre-release
     private final boolean deobfuscatedEra;
     private final String raw;
 
-    private McVersion(Family family, int major, int minor, int patch, boolean deobfuscatedEra, String raw) {
+    private McVersion(Family family, int major, int minor, int patch, int prerelease,
+            boolean deobfuscatedEra, String raw) {
         this.family = family;
         this.major = major;
         this.minor = minor;
         this.patch = patch;
+        this.prerelease = prerelease;
         this.deobfuscatedEra = deobfuscatedEra;
         this.raw = raw;
     }
@@ -55,7 +67,7 @@ public final class McVersion implements Comparable<McVersion> {
     /** Parse a launch version string. Never returns {@code null}. */
     public static McVersion parse(String versionString) {
         if (versionString == null || versionString.isBlank()) {
-            return new McVersion(Family.UNKNOWN, NEWEST, 0, 0, false, "unknown");
+            return new McVersion(Family.UNKNOWN, NEWEST, 0, 0, FINAL_RELEASE, false, "unknown");
         }
         String trimmed = versionString.trim();
 
@@ -63,23 +75,23 @@ public final class McVersion implements Comparable<McVersion> {
         if (release.matches()) {
             int minor = Integer.parseInt(release.group(1));
             int patch = release.group(2) == null ? 0 : Integer.parseInt(release.group(2));
-            return new McVersion(Family.RELEASE, 1, minor, patch, false, trimmed);
+            return new McVersion(Family.RELEASE, 1, minor, patch, FINAL_RELEASE, false, trimmed);
         }
 
         Matcher calendar = CALENDAR.matcher(trimmed);
         if (calendar.matches() && Integer.parseInt(calendar.group(1)) >= CALENDAR_DEOBFUSCATED_YEAR) {
             int year = Integer.parseInt(calendar.group(1));
             int drop = Integer.parseInt(calendar.group(2));
-            boolean prerelease = calendar.group(4) != null;
-            int patch = prerelease ? -1 : (calendar.group(3) == null ? 0 : Integer.parseInt(calendar.group(3)));
-            return new McVersion(Family.CALENDAR, year, drop, patch, true, trimmed);
+            int patch = calendar.group(3) == null ? 0 : Integer.parseInt(calendar.group(3));
+            int prerelease = calendar.group(4) == null ? FINAL_RELEASE : Integer.parseInt(calendar.group(4));
+            return new McVersion(Family.CALENDAR, year, drop, patch, prerelease, true, trimmed);
         }
 
         // Unknown (assume newest). A 2026+ weekly snapshot is still the deobfuscated era.
         Matcher weekly = WEEKLY.matcher(trimmed);
         boolean weeklyDeobfuscated =
                 weekly.matches() && Integer.parseInt(weekly.group(1)) >= CALENDAR_DEOBFUSCATED_YEAR;
-        return new McVersion(Family.UNKNOWN, NEWEST, 0, 0, weeklyDeobfuscated, trimmed);
+        return new McVersion(Family.UNKNOWN, NEWEST, 0, 0, FINAL_RELEASE, weeklyDeobfuscated, trimmed);
     }
 
     /** True if this version is at least release {@code 1.<targetRelease>.<targetPatch>}. */
@@ -96,6 +108,20 @@ public final class McVersion implements Comparable<McVersion> {
      */
     public boolean isDeobfuscatedRuntime() {
         return deobfuscatedEra;
+    }
+
+    /**
+     * True if this version is at least calendar {@code <targetYear>.<targetDrop>}. The calendar-era
+     * analogue of {@link #isAtLeast(int, int)}: it lets a second calendar profile carve a year/drop
+     * window (D-addprofile for the 26.x+ era). RELEASE versions are never a calendar version, so they
+     * answer false; UNKNOWN answers true to keep the "assume newest" stance.
+     */
+    public boolean isCalendarAtLeast(int targetYear, int targetDrop) {
+        return switch (family) {
+            case CALENDAR -> major != targetYear ? major > targetYear : minor >= targetDrop;
+            case UNKNOWN -> true; // assume newest
+            case RELEASE -> false;
+        };
     }
 
     /** True for a known id family (a release or a calendar version), false for snapshots/junk. */
@@ -122,19 +148,26 @@ public final class McVersion implements Comparable<McVersion> {
             return byMajor;
         }
         int byMinor = Integer.compare(minor, other.minor);
-        return byMinor != 0 ? byMinor : Integer.compare(patch, other.patch);
+        if (byMinor != 0) {
+            return byMinor;
+        }
+        int byPatch = Integer.compare(patch, other.patch);
+        // Tie-break on the pre-release ordinal so a pre-release sorts just below its target patch
+        // (26.1-pre-1 < 26.1-pre-9 < 26.1) while a final release (FINAL_RELEASE) ranks last.
+        return byPatch != 0 ? byPatch : Integer.compare(prerelease, other.prerelease);
     }
 
     @Override
     public boolean equals(Object other) {
         return other instanceof McVersion version
                 && version.family == family && version.major == major
-                && version.minor == minor && version.patch == patch;
+                && version.minor == minor && version.patch == patch
+                && version.prerelease == prerelease;
     }
 
     @Override
     public int hashCode() {
-        return ((family.ordinal() * 31 + major) * 31 + minor) * 31 + patch;
+        return (((family.ordinal() * 31 + major) * 31 + minor) * 31 + patch) * 31 + prerelease;
     }
 
     @Override

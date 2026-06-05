@@ -37,6 +37,9 @@ import java.util.Set;
  * cannot bind on the live classes makes the agent fall back to logging-only — it
  * never opens a window and never crashes the game.
  */
+// why: intentionally an OPEN (non-sealed) interface — supporting a new Minecraft version is
+// add a profile + register it in VersionProfiles, nothing more (D-addprofile, ADR-0021).
+// Sealing would force a `permits` edit for every new version, breaking add-a-profile-only.
 public interface VersionProfile {
 
     /** A short identifier for logs (e.g. {@code "modern-1.20.2+"}). */

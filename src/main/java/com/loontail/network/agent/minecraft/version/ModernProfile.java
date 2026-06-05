@@ -39,6 +39,13 @@ import static com.loontail.network.agent.minecraft.version.MemberBinding.unmappe
  * final {@link #bindings()}/{@link #hooks()} concatenate the fragments, so the
  * resolver, the verifier and the bridge never see the seam.
  */
+// why: this class is the extension base for every newer-window profile (D-addprofile, ADR-0021).
+// A narrower profile overrides ONLY the protected fragment(s) whose signatures drifted; the
+// override points are the drawing-API name seams (guiGraphicsClass/drawStringMethodName/
+// renderMethodName/faceRendererClass/faceDrawMethodName) and the binding/hook fragments
+// (coreBindings/poseBindings/inputBindings/avatarBindings/integratedServerBindings/
+// textureIconBindings/soundBindings/directConnectBindings; renderHooks/tickHooks/inputHooks).
+// bindings()/hooks() are final so subclasses cannot reorder the assembly.
 public class ModernProfile implements VersionProfile {
 
     protected static final String MINECRAFT = "net.minecraft.client.Minecraft";

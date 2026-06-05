@@ -36,6 +36,13 @@ public final class VersionProfilesTest {
                 "26.1 selects the deobfuscated calendar profile");
         Assert.equals("nextgen-26.1+", VersionProfiles.select(McVersion.parse("26.1.2")).id(),
                 "26.1.2 selects the deobfuscated calendar profile");
+        // Selection is driven by supports() alone, so the new compareTo pre-release tie-break does
+        // not shift it: a calendar pre-release still resolves to the deobfuscated profile, and a
+        // release-era pre-release still falls to the newest-release fallback.
+        Assert.equals("nextgen-26.1+", VersionProfiles.select(McVersion.parse("26.1-pre-3")).id(),
+                "26.1-pre-3 still selects the deobfuscated calendar profile");
+        Assert.equals("modern-1.21.11+", VersionProfiles.select(McVersion.parse("1.21.4-pre1")).id(),
+                "1.21.4-pre1 (unknown) still falls to the newest-release profile");
 
         // Forward-compatible: future releases + snapshots are already claimed.
         Assert.notNull(VersionProfiles.select(McVersion.parse("1.22")), "future 1.22 claimed");
