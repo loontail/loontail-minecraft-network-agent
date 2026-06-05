@@ -20,13 +20,13 @@ import { fileURLToPath } from 'node:url';
 import {
   AuthModes,
   EventTypes,
-  type LaunchSession,
   Loaders,
   MinecraftKit,
   type ProgressEvent,
   asMinecraftVersionId,
 } from '@loontail/minecraft-kit';
 import { agentJvmArgs, findAgentJar } from './lib/agent.js';
+import { HELP_TEXT, type LaunchArgs, parseLaunchArgs } from './lib/args.js';
 import { resolveClientNames } from './lib/identities.js';
 import {
   baseDirFor,
@@ -34,80 +34,18 @@ import {
   prepareClientDir,
   runtimeRootFor,
 } from './lib/instance.js';
+import { ReadinessScanner, assertAgentJarManifest, assertDryRunCommand } from './lib/smoke.js';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const AGENT_DIR = path.resolve(SCRIPT_DIR, '..');
 
-type Options = {
-  version: string;
-  service: string;
-  base?: string;
-  mem: number;
-  timeout: number;
-  lang?: string;
-  dryRun: boolean;
-  names: string[];
-  clients?: number;
-};
-
-const requireValue = (argv: readonly string[], index: number, flag: string): string => {
-  const value = argv[index];
-  if (value === undefined) throw new Error(`Missing value for ${flag}`);
-  return value;
-};
-
-const parseArgs = (argv: readonly string[]): Options => {
-  const options: Options = {
-    version: '1.21.4',
-    service: process.env.LOONTAIL_NETWORK_SERVICE_URL ?? 'http://localhost:8080',
-    mem: 2048,
-    timeout: 0,
-    dryRun: false,
-    names: [],
-  };
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg === undefined) continue;
-    switch (arg) {
-      case '--version':
-      case '--mc':
-        options.version = requireValue(argv, ++i, arg);
-        break;
-      case '--service':
-        options.service = requireValue(argv, ++i, arg);
-        break;
-      case '--base':
-        options.base = path.resolve(requireValue(argv, ++i, arg));
-        break;
-      case '--mem':
-        options.mem = Number(requireValue(argv, ++i, arg));
-        break;
-      case '--timeout':
-        options.timeout = Number(requireValue(argv, ++i, arg));
-        break;
-      case '--lang':
-        options.lang = requireValue(argv, ++i, arg);
-        break;
-      case '--clients':
-        options.clients = Number(requireValue(argv, ++i, arg));
-        break;
-      case '--dry-run':
-        options.dryRun = true;
-        break;
-      default:
-        if (arg.startsWith('--')) throw new Error(`Unknown flag: ${arg}`);
-        options.names.push(arg);
-    }
-  }
-  return options;
-};
-
 const quoteCommand = (parts: readonly string[]): string =>
   parts.map((part) => (/\s/.test(part) ? `"${part}"` : part)).join(' ');
 
-const onClientEvent = (name: string, event: ProgressEvent): void => {
+const onClientEvent = (name: string, scanner: ReadinessScanner, event: ProgressEvent): void => {
   if (event.type === EventTypes.LAUNCH_STDOUT || event.type === EventTypes.LAUNCH_STDERR) {
     const line = event.line;
+    scanner.observe(line);
     if (line.includes('[LoontailNetwork]')) {
       console.log(`[${name}] \x1b[36m${line}\x1b[0m`);
     } else if (/error|exception|crash/i.test(line)) {
@@ -119,11 +57,17 @@ const onClientEvent = (name: string, event: ProgressEvent): void => {
 };
 
 const main = async (): Promise<void> => {
-  const options = parseArgs(process.argv.slice(2));
+  const parsed = parseLaunchArgs(process.argv.slice(2));
+  if (parsed.kind === 'help') {
+    console.log(HELP_TEXT);
+    return;
+  }
+  const options: LaunchArgs = parsed.args;
   const { version } = options;
   const names = resolveClientNames(options.names, options.clients);
   const agentJar = findAgentJar(AGENT_DIR);
-  const baseDir = options.base ?? baseDirFor(AGENT_DIR, version);
+  if (!options.dryRun) assertAgentJarManifest(agentJar);
+  const baseDir = options.base ? path.resolve(options.base) : baseDirFor(AGENT_DIR, version);
   const extraJvmArgs = agentJvmArgs({
     jar: agentJar,
     serviceUrl: options.service,
@@ -142,6 +86,26 @@ const main = async (): Promise<void> => {
 
   const kit = new MinecraftKit();
 
+  // One controller for Ctrl+C, combined with --timeout, threaded through every long await
+  // (base install + each launch) so an interrupt before a client spawns still aborts it.
+  const interrupt = new AbortController();
+  const launchSignal: AbortSignal =
+    options.timeout > 0
+      ? AbortSignal.any([interrupt.signal, AbortSignal.timeout(options.timeout * 1000)])
+      : interrupt.signal;
+  process.on('SIGINT', () => {
+    console.log('\nAborting all clients...');
+    interrupt.abort('user-interrupt');
+  });
+  launchSignal.addEventListener(
+    'abort',
+    () => {
+      if (interrupt.signal.aborted) return;
+      console.log(`\nTimeout (${options.timeout}s) reached — aborting all clients...`);
+    },
+    { once: true },
+  );
+
   if (!options.base) {
     console.log(`Ensuring base install for ${version} (downloads on first run)...`);
     let downloads = 0;
@@ -149,6 +113,7 @@ const main = async (): Promise<void> => {
       kit,
       baseDir,
       version,
+      signal: launchSignal,
       onEvent: (event) => {
         if (event.type === EventTypes.INSTALL_PHASE_CHANGED) {
           console.log(`  [install] phase: ${event.phase}`);
@@ -161,9 +126,8 @@ const main = async (): Promise<void> => {
     console.log('Base install ready.\n');
   }
 
-  const sessions: { name: string; session: LaunchSession }[] = [];
-
   const launchClient = async (name: string): Promise<void> => {
+    if (launchSignal.aborted) return;
     const directory = prepareClientDir({ agentDir: AGENT_DIR, version, name, baseDir });
     const target = await kit.targets.resolve({
       id: `loontail-agent-${version}-${name}`,
@@ -174,6 +138,7 @@ const main = async (): Promise<void> => {
       runtime: { installRoot: runtimeRootFor(baseDir) },
     });
 
+    if (launchSignal.aborted) return;
     const preflight = await kit.launch.preflight(target);
     if (!preflight.ok) {
       console.error(
@@ -191,35 +156,24 @@ const main = async (): Promise<void> => {
     });
 
     if (options.dryRun) {
-      const cmd = [
-        composition.javaPath,
-        ...composition.jvmArgs,
-        composition.mainClass,
-        ...composition.gameArgs,
-      ];
-      console.log(`[${name}] ${quoteCommand(cmd)}\n`);
+      const argv = assertDryRunCommand(composition, agentJar);
+      console.log(`[${name}] ${quoteCommand(argv)}\n`);
       return;
     }
 
+    if (launchSignal.aborted) return;
+    const scanner = new ReadinessScanner();
     const session = kit.launch.run(composition, {
-      onEvent: (event) => onClientEvent(name, event),
+      signal: launchSignal,
+      onEvent: (event) => onClientEvent(name, scanner, event),
     });
-    sessions.push({ name, session });
     console.log(`[${name}] launched (pid ${session.pid})`);
-    await session.exited;
+    const exit = await session.exited;
+    if (exit.aborted) console.log(`[${name}] aborted`);
+    else if (!scanner.ready && scanner.failure !== undefined) {
+      console.error(`[${name}] never reached ready — first failure: ${scanner.failure}`);
+    }
   };
-
-  process.on('SIGINT', () => {
-    console.log('\nAborting all clients...');
-    for (const { session } of sessions) session.abort('user-interrupt');
-  });
-
-  if (options.timeout > 0) {
-    setTimeout(() => {
-      console.log(`\nTimeout (${options.timeout}s) reached — aborting all clients...`);
-      for (const { session } of sessions) session.abort('timeout');
-    }, options.timeout * 1000).unref();
-  }
 
   const results = await Promise.allSettled(names.map((name) => launchClient(name)));
   for (const result of results) {
