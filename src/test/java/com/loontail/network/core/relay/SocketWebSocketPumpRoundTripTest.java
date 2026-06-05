@@ -21,6 +21,7 @@ import java.net.http.HttpClient;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -46,6 +47,13 @@ import org.junit.jupiter.api.Test;
  *   <li>the relay handshake carries {@code Authorization: Bearer <token>} (and not in the URL);</li>
  *   <li>{@code close()} is idempotent: a second call aborts nothing more (abort fires exactly once).</li>
  * </ul>
+ *
+ * <p>W4-T03 adds the teardown-vs-pump race assertions on {@link GuestRelay}/{@link HostRelay}: a
+ * {@code close()} that fires WHILE the WebSocket handshake is still in flight must not orphan the
+ * tunnel — when the handshake then completes the relay self-closes the pump and the accepted/LAN
+ * socket. Both relays expose a package-private {@code bridge(...)} seam taking a manually-completed
+ * pump future so the {@code .thenAccept}-after-{@code close} ordering is driven deterministically,
+ * fully offline.
  */
 @Tag("integration")
 class SocketWebSocketPumpRoundTripTest {
@@ -151,6 +159,77 @@ class SocketWebSocketPumpRoundTripTest {
                 server.stop(0);
             }
         });
+    }
+
+    @Test
+    void guestTeardownDuringHandshakeClosesThePumpAndSocketWhenItCompletes() {
+        assertTimeout(Duration.ofSeconds(5), () -> {
+            try (SocketPair pair = SocketPair.open()) {
+                FakeWebSocket ws = new FakeWebSocket();
+                SocketWebSocketPump pump =
+                        SocketWebSocketPump.startWith(pair.pumpSide(), ws, TestLog.NOOP);
+                GuestRelay relay = new GuestRelay(
+                        HttpClient.newHttpClient(), "ws://127.0.0.1:0",
+                        UUID.randomUUID(), "ticket", TestLog.NOOP);
+
+                // Handshake still in flight (future not yet completed).
+                CompletableFuture<SocketWebSocketPump> handshake = new CompletableFuture<>();
+                relay.bridge(handshake, pair.pumpSide());
+
+                // Teardown fires DURING the handshake: sets closed first, but pump is still null.
+                relay.close();
+                assertEquals(0, ws.abortCount(),
+                        "nothing to close yet — the pump is not assigned mid-handshake");
+
+                // Handshake now completes: the closed-path must self-close the orphan.
+                handshake.complete(pump);
+
+                assertTrue(awaitTrue(() -> ws.abortCount() == 1),
+                        "a teardown-during-handshake closes the late-arriving pump (no orphan)");
+                assertTrue(awaitTrue(() -> pair.pumpSide().isClosed()),
+                        "a teardown-during-handshake closes the accepted Minecraft socket (no orphan)");
+            }
+        });
+    }
+
+    @Test
+    void hostTeardownDuringHandshakeClosesThePumpAndSocketWhenItCompletes() {
+        assertTimeout(Duration.ofSeconds(5), () -> {
+            try (SocketPair pair = SocketPair.open()) {
+                FakeWebSocket ws = new FakeWebSocket();
+                SocketWebSocketPump pump =
+                        SocketWebSocketPump.startWith(pair.pumpSide(), ws, TestLog.NOOP);
+                HostRelay relay = new HostRelay(
+                        HttpClient.newHttpClient(), "ws://127.0.0.1:0",
+                        UUID.randomUUID(), "session", 12345, TestLog.NOOP);
+
+                CompletableFuture<SocketWebSocketPump> handshake = new CompletableFuture<>();
+                relay.bridge(handshake, pair.pumpSide());
+
+                relay.close();
+                assertEquals(0, ws.abortCount(),
+                        "nothing to close yet — the pump is not assigned mid-handshake");
+
+                handshake.complete(pump);
+
+                assertTrue(awaitTrue(() -> ws.abortCount() == 1),
+                        "a teardown-during-handshake closes the late-arriving pump (no orphan)");
+                assertTrue(awaitTrue(() -> pair.pumpSide().isClosed()),
+                        "a teardown-during-handshake closes the LAN socket (no orphan)");
+            }
+        });
+    }
+
+    /** Spin briefly for an async closed-path teardown to land; bounded by the enclosing timeout. */
+    private static boolean awaitTrue(java.util.function.BooleanSupplier condition)
+            throws InterruptedException {
+        for (int i = 0; i < 500; i++) {
+            if (condition.getAsBoolean()) {
+                return true;
+            }
+            Thread.sleep(5);
+        }
+        return condition.getAsBoolean();
     }
 
     private static byte[] readExactly(InputStream in, int length) throws IOException {

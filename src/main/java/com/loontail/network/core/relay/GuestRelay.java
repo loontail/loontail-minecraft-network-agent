@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.util.concurrent.CompletableFuture;
@@ -26,8 +27,14 @@ public final class GuestRelay {
     private final String ticketToken;
     private final Log log;
 
+    // why: a teardown that fires while the WebSocket handshake is in flight must not orphan the
+    // tunnel — set first in close(), checked in the async .thenAccept so a late pump assignment
+    // self-closes instead of leaking the pump and the accepted Minecraft socket (audit core-relay#5).
+    private static final int READ_TIMEOUT_MILLIS = 30_000;
+
     private volatile ServerSocket serverSocket;
     private volatile SocketWebSocketPump pump;
+    private volatile boolean closed;
 
     public GuestRelay(HttpClient httpClient, String wsBaseUrl,
                       java.util.UUID relaySessionId, String ticketToken, Log log) {
@@ -64,26 +71,45 @@ public final class GuestRelay {
         try {
             Socket minecraftSocket = server.accept();
             minecraftSocket.setTcpNoDelay(true);
+            // A half-open peer must not park this daemon reader forever; a read timeout makes the
+            // pump's blocking read() wake so the tunnel is torn down (audit xcut-security#69).
+            minecraftSocket.setSoTimeout(READ_TIMEOUT_MILLIS);
             // Only one tunnel per session for the MVP.
             server.close();
 
             URI uri = URI.create(wsBaseUrl + "/relay/" + relaySessionId + "?role=guest");
-            SocketWebSocketPump.start(httpClient, uri, ticketToken, minecraftSocket, log)
-                    .thenAccept(started -> {
-                        this.pump = started;
-                        log.info("Guest relay tunnel established");
-                    })
-                    .exceptionally(error -> {
-                        log.warn("Guest relay failed to connect", error);
-                        closeQuietly(minecraftSocket);
-                        return null;
-                    });
+            bridge(SocketWebSocketPump.start(httpClient, uri, ticketToken, minecraftSocket, log),
+                    minecraftSocket);
+        } catch (SocketTimeoutException ex) {
+            log.debug("guest relay accept timed out: " + ex);
         } catch (IOException ex) {
             log.debug("guest relay accept ended: " + ex);
         }
     }
 
+    // why: the closed-path teardown wiring, factored out so the teardown-during-handshake race is
+    // driven deterministically from a test with a manually-completed pump future. Behavior-neutral —
+    // the production accept path calls exactly this.
+    void bridge(CompletableFuture<SocketWebSocketPump> pumpFuture, Socket minecraftSocket) {
+        pumpFuture
+                .thenAccept(started -> {
+                    this.pump = started;
+                    if (closed) {
+                        started.close();
+                        closeQuietly(minecraftSocket);
+                        return;
+                    }
+                    log.info("Guest relay tunnel established");
+                })
+                .exceptionally(error -> {
+                    log.warn("Guest relay failed to connect", error);
+                    closeQuietly(minecraftSocket);
+                    return null;
+                });
+    }
+
     public void close() {
+        closed = true;
         ServerSocket server = serverSocket;
         if (server != null) {
             closeQuietly(server);

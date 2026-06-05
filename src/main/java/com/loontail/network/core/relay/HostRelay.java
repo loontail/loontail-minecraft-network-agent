@@ -27,7 +27,14 @@ public final class HostRelay {
     private final int lanPort;
     private final Log log;
 
+    // why: a teardown that fires while the WebSocket handshake is in flight must not orphan the
+    // tunnel — set first in close(), checked in the async .thenAccept so a late pump assignment
+    // self-closes instead of leaking the pump and the LAN socket (audit core-relay#5).
+    private static final int READ_TIMEOUT_MILLIS = 30_000;
+
+    private volatile Socket lanSocket;
     private volatile SocketWebSocketPump pump;
+    private volatile boolean closed;
 
     public HostRelay(HttpClient httpClient, String wsBaseUrl, UUID relaySessionId,
                      String sessionToken, int lanPort, Log log) {
@@ -41,23 +48,57 @@ public final class HostRelay {
 
     /** Connect to the local LAN world and bridge it to the relay. */
     public CompletableFuture<Void> start() {
-        Socket lanSocket;
+        Socket socket;
         try {
-            lanSocket = new Socket(InetAddress.getLoopbackAddress(), lanPort);
-            lanSocket.setTcpNoDelay(true);
+            socket = new Socket(InetAddress.getLoopbackAddress(), lanPort);
+            socket.setTcpNoDelay(true);
+            // A half-open peer must not park the relay reader forever; a read timeout makes the
+            // pump's blocking read() wake so the tunnel is torn down (audit xcut-security#69).
+            socket.setSoTimeout(READ_TIMEOUT_MILLIS);
         } catch (IOException ex) {
             return CompletableFuture.failedFuture(ex);
         }
+        this.lanSocket = socket;
 
         URI uri = URI.create(wsBaseUrl + "/relay/" + relaySessionId + "?role=host");
-        return SocketWebSocketPump.start(httpClient, uri, sessionToken, lanSocket, log)
-                .thenAccept(started -> this.pump = started);
+        return bridge(SocketWebSocketPump.start(httpClient, uri, sessionToken, socket, log), socket);
+    }
+
+    // why: the closed-path teardown wiring, factored out so the teardown-during-handshake race is
+    // driven deterministically from a test with a manually-completed pump future. Behavior-neutral —
+    // the production start path calls exactly this.
+    CompletableFuture<Void> bridge(CompletableFuture<SocketWebSocketPump> pumpFuture, Socket socket) {
+        return pumpFuture.thenAccept(started -> {
+            this.pump = started;
+            if (closed) {
+                started.close();
+                closeQuietly(socket);
+            }
+        });
     }
 
     public void close() {
+        closed = true;
         SocketWebSocketPump activePump = pump;
         if (activePump != null) {
             activePump.close();
+        }
+        // why: if teardown beat the pump assignment, the pump is still null but the LAN socket is
+        // already open — close it here so the closed-path .thenAccept (which also closes it) and
+        // this branch together guarantee the socket is reclaimed however the race resolves.
+        if (activePump == null) {
+            Socket socket = lanSocket;
+            if (socket != null) {
+                closeQuietly(socket);
+            }
+        }
+    }
+
+    private static void closeQuietly(java.io.Closeable closeable) {
+        try {
+            closeable.close();
+        } catch (IOException ignored) {
+            // Nothing actionable.
         }
     }
 }
