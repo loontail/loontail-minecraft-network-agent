@@ -13,25 +13,35 @@ import org.objectweb.asm.Opcodes;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
 /**
- * Turns dead-binding detection into a build gate. {@link MinecraftBridge} is the sole
- * consumer of {@code MemberRef} constants (the typed facade); a ref bound by the profile
- * but never read by the bridge is dead weight — and if it is CORE, a future signature
- * drift in that unused member disables the whole UI for nothing. This scans the bridge's
- * bytecode for the {@code GETSTATIC MemberRef.*} it references and asserts every bound
- * ref appears, so the version surface cannot silently grow back.
+ * Turns dead-binding detection into a build gate. The typed facade ({@link MinecraftBridge}
+ * plus its per-{@code FeatureGroup} capability adapters under {@code ops/}) is the sole
+ * consumer of {@code MemberRef} constants; a ref bound by the profile but never read by the
+ * facade is dead weight — and if it is CORE, a future signature drift in that unused member
+ * disables the whole UI for nothing. This scans the facade's bytecode for the
+ * {@code GETSTATIC MemberRef.*} it references and asserts every bound ref appears, so the
+ * version surface cannot silently grow back.
  */
 public final class EveryBindingReachableTest {
 
     private static final String MEMBER_REF = "com/loontail/network/agent/minecraft/version/MemberRef";
 
     public static void run() throws IOException {
-        Set<String> referenced = referencedMemberRefs(MinecraftBridge.class);
+        // The bridge delegates each call to the adapter that owns the group's refs, so the refs are
+        // read across the bridge AND the ops/* adapters; union both to keep the reachability gate true
+        // after the capability-adapter split (W6-T05).
+        Set<String> referenced = new HashSet<>(referencedMemberRefs(MinecraftBridge.class));
+        for (byte[] adapter : opsAdapterClassBytes()) {
+            referenced.addAll(referencedMemberRefs(adapter));
+        }
 
         // Union the bindings of EVERY registered profile, not just ModernProfile: the new-era refs
         // (RenderPipeline blit, async skin, NameAndId) are bound only in subprofiles — and a
@@ -71,28 +81,59 @@ public final class EveryBindingReachableTest {
 
     /** The names of every {@code MemberRef} constant the class loads via {@code GETSTATIC}. */
     private static Set<String> referencedMemberRefs(Class<?> consumer) throws IOException {
-        Set<String> names = new HashSet<>();
         try (InputStream in = consumer.getResourceAsStream(consumer.getSimpleName() + ".class")) {
             if (in == null) {
                 throw new SkipException("cannot read bytecode for " + consumer.getName());
             }
-            ClassReader reader = new ClassReader(in.readAllBytes());
-            reader.accept(new ClassVisitor(Opcodes.ASM9) {
-                @Override
-                public MethodVisitor visitMethod(int access, String name, String descriptor,
-                                                 String signature, String[] exceptions) {
-                    return new MethodVisitor(Opcodes.ASM9) {
-                        @Override
-                        public void visitFieldInsn(int opcode, String owner, String fieldName,
-                                                   String descriptor) {
-                            if (opcode == Opcodes.GETSTATIC && MEMBER_REF.equals(owner)) {
-                                names.add(fieldName);
-                            }
-                        }
-                    };
-                }
-            }, ClassReader.SKIP_FRAMES);
+            return referencedMemberRefs(in.readAllBytes());
         }
+    }
+
+    private static Set<String> referencedMemberRefs(byte[] classBytes) {
+        Set<String> names = new HashSet<>();
+        ClassReader reader = new ClassReader(classBytes);
+        reader.accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String descriptor,
+                                             String signature, String[] exceptions) {
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitFieldInsn(int opcode, String owner, String fieldName,
+                                               String descriptor) {
+                        if (opcode == Opcodes.GETSTATIC && MEMBER_REF.equals(owner)) {
+                            names.add(fieldName);
+                        }
+                    }
+                };
+            }
+        }, ClassReader.SKIP_FRAMES);
         return names;
+    }
+
+    /**
+     * The compiled bytecode of every capability adapter under {@code ops/} (the bridge's
+     * delegates). Located off the {@code MinecraftBridge} class's own location so the scan
+     * does not have to name each adapter — a new adapter is picked up automatically.
+     */
+    private static List<byte[]> opsAdapterClassBytes() throws IOException {
+        URL bridgeUrl = MinecraftBridge.class.getResource("MinecraftBridge.class");
+        if (bridgeUrl == null || !"file".equals(bridgeUrl.getProtocol())) {
+            throw new SkipException("cannot locate compiled ops/ adapters from " + bridgeUrl);
+        }
+        Path minecraftDir = Path.of(bridgeUrl.getPath().replaceFirst("^/(?=[A-Za-z]:)", "")).getParent();
+        Path opsDir = minecraftDir.resolve("ops");
+        List<byte[]> classes = new ArrayList<>();
+        if (!Files.isDirectory(opsDir)) {
+            return classes;
+        }
+        try (var stream = Files.list(opsDir)) {
+            for (Path entry : stream.filter(p -> p.toString().endsWith(".class")).toList()) {
+                classes.add(Files.readAllBytes(entry));
+            }
+        }
+        if (classes.isEmpty()) {
+            throw new SkipException("no compiled adapters found under " + opsDir);
+        }
+        return classes;
     }
 }

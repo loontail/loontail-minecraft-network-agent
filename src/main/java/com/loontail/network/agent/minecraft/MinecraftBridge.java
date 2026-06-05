@@ -1,6 +1,7 @@
 package com.loontail.network.agent.minecraft;
 
 import com.loontail.network.agent.AgentLog;
+import com.loontail.network.agent.minecraft.ops.DrawOps;
 import com.loontail.network.agent.minecraft.version.Capability;
 import com.loontail.network.agent.minecraft.version.MemberRef;
 import com.loontail.network.agent.minecraft.version.VersionProfile;
@@ -40,7 +41,17 @@ public final class MinecraftBridge implements McClient {
     private record Unbound() implements BridgeState {
     }
 
-    private record Ready(MinecraftBindings bindings) implements BridgeState {
+    /**
+     * Carries the resolved bindings and the per-{@link com.loontail.network.agent.minecraft.version.FeatureGroup}
+     * capability adapters built from them (each over the SAME immutable bindings). The bridge delegates every
+     * {@link McClient} call to the owning adapter; the one cross-group method {@link #requestLeaveWithSave()}
+     * is coordinated here in the aggregator.
+     */
+    private record Ready(MinecraftBindings bindings, DrawOps drawOps) implements BridgeState {
+
+        Ready(MinecraftBindings bindings) {
+            this(bindings, new DrawOps(bindings));
+        }
     }
 
     private record Failed() implements BridgeState {
@@ -116,6 +127,13 @@ public final class MinecraftBridge implements McClient {
         throw new IllegalStateException("Minecraft UI bridge is not ready");
     }
 
+    private DrawOps drawOps() {
+        if (state instanceof Ready ready) {
+            return ready.drawOps();
+        }
+        throw new IllegalStateException("Minecraft UI bridge is not ready");
+    }
+
     private String capabilityReport() {
         StringBuilder report = new StringBuilder();
         for (Capability capability : Capability.values()) {
@@ -131,34 +149,33 @@ public final class MinecraftBridge implements McClient {
     // --- Client + fonts ----------------------------------------------------
 
     public Object minecraft() throws Exception {
-        return bindings().method(MemberRef.MINECRAFT_GET_INSTANCE).invoke(null);
+        return drawOps().minecraft();
     }
 
-    /** The active font of the running client (the common {@code font(minecraft())}). */
     public Object currentFont() throws Exception {
-        return bindings().field(MemberRef.MINECRAFT_FONT).get(minecraft());
+        return drawOps().currentFont();
     }
 
     public void execute(Object minecraft, Runnable task) throws Exception {
-        bindings().method(MemberRef.MINECRAFT_EXECUTE).invoke(minecraft, task);
+        drawOps().execute(minecraft, task);
     }
 
     // --- Screen geometry + type checks -------------------------------------
 
     public int screenWidth(Object screen) throws Exception {
-        return (int) bindings().field(MemberRef.SCREEN_WIDTH).get(screen);
+        return drawOps().screenWidth(screen);
     }
 
     public int screenHeight(Object screen) throws Exception {
-        return (int) bindings().field(MemberRef.SCREEN_HEIGHT).get(screen);
+        return drawOps().screenHeight(screen);
     }
 
     public boolean isTitleScreen(Object screen) {
-        return bindings().type(MemberRef.TITLE_SCREEN_CLASS).isInstance(screen);
+        return drawOps().isTitleScreen(screen);
     }
 
     public boolean isPauseScreen(Object screen) {
-        return bindings().type(MemberRef.PAUSE_SCREEN_CLASS).isInstance(screen);
+        return drawOps().isPauseScreen(screen);
     }
 
     // --- Input events (1.21.9+ unified event-object model) -----------------
@@ -197,51 +214,33 @@ public final class MinecraftBridge implements McClient {
 
     public void fill(Object guiGraphics, int left, int top, int right, int bottom, int color)
             throws Exception {
-        bindings().method(MemberRef.GUI_FILL).invoke(guiGraphics, left, top, right, bottom, color);
+        drawOps().fill(guiGraphics, left, top, right, bottom, color);
     }
 
     public void drawString(Object guiGraphics, Object font, String text, int x, int y, int color,
                            boolean shadow) throws Exception {
-        bindings().method(MemberRef.GUI_DRAW_STRING).invoke(guiGraphics, font, text, x, y, color, shadow);
+        drawOps().drawString(guiGraphics, font, text, x, y, color, shadow);
     }
 
     public int fontWidth(Object font, String text) throws Exception {
-        return (int) bindings().method(MemberRef.FONT_WIDTH).invoke(font, text);
+        return drawOps().fontWidth(font, text);
     }
 
-    private Object literal(String text) throws Exception {
-        return bindings().method(MemberRef.COMPONENT_LITERAL).invoke(null, text == null ? "" : text);
-    }
-
-    /** Clip subsequent drawing to the given GUI-space rectangle (for scrollable lists). */
     public void enableScissor(Object guiGraphics, int left, int top, int right, int bottom)
             throws Exception {
-        bindings().method(MemberRef.GUI_ENABLE_SCISSOR).invoke(guiGraphics, left, top, right, bottom);
+        drawOps().enableScissor(guiGraphics, left, top, right, bottom);
     }
 
     public void disableScissor(Object guiGraphics) throws Exception {
-        bindings().method(MemberRef.GUI_DISABLE_SCISSOR).invoke(guiGraphics);
+        drawOps().disableScissor(guiGraphics);
     }
 
-    /** Push a translated pose so subsequent drawing renders {@code z} in front. */
     public void pushZ(Object guiGraphics, double z) throws Exception {
-        // The 3D PoseStack Z-layer exists only before 1.21.6. From 1.21.6 GuiGraphics.pose()
-        // returns a 2D Matrix3x2fStack with no Z axis; the overlay draws at the render tail so
-        // it is already on top, and the pose bindings are absent — the layer raise is a no-op.
-        if (!bindings().has(MemberRef.POSE_PUSH)) {
-            return;
-        }
-        Object pose = bindings().method(MemberRef.GUI_POSE).invoke(guiGraphics);
-        bindings().method(MemberRef.POSE_PUSH).invoke(pose);
-        bindings().method(MemberRef.POSE_TRANSLATE).invoke(pose, 0.0, 0.0, z);
+        drawOps().pushZ(guiGraphics, z);
     }
 
     public void popZ(Object guiGraphics) throws Exception {
-        if (!bindings().has(MemberRef.POSE_POP)) {
-            return;
-        }
-        Object pose = bindings().method(MemberRef.GUI_POSE).invoke(guiGraphics);
-        bindings().method(MemberRef.POSE_POP).invoke(pose);
+        drawOps().popZ(guiGraphics);
     }
 
     // --- Texture icons (rasterised PNG icons) ------------------------------
@@ -354,12 +353,8 @@ public final class MinecraftBridge implements McClient {
 
     // --- Toasts ------------------------------------------------------------
 
-    /** Show a Minecraft toast (the vanilla periodic-notification toast). */
     public void toast(Object minecraft, String title, String body) throws Exception {
-        Object toastManager = bindings().method(MemberRef.MINECRAFT_TOAST_MANAGER).invoke(minecraft);
-        Object toastId = bindings().field(MemberRef.TOAST_ID_PERIODIC).get(null);
-        bindings().method(MemberRef.TOAST_ADD)
-                .invoke(null, toastManager, toastId, literal(title), literal(body));
+        drawOps().toast(minecraft, title, body);
     }
 
     // --- UI sound ----------------------------------------------------------
@@ -596,7 +591,7 @@ public final class MinecraftBridge implements McClient {
         }
         try {
             Object connection = bindings().field(MemberRef.SERVER_PLAYER_CONNECTION).get(player);
-            bindings().method(MemberRef.CONNECTION_DISCONNECT).invoke(connection, literal(reason));
+            bindings().method(MemberRef.CONNECTION_DISCONNECT).invoke(connection, drawOps().literal(reason));
         } catch (Throwable failure) {
             AgentLog.RUNTIME.debug("kickPlayer failed: " + failure);
         }
