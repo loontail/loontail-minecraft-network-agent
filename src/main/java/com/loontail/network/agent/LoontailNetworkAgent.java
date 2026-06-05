@@ -138,7 +138,9 @@ public final class LoontailNetworkAgent {
                     new ScreenTransformer(Hooks.targets(mappings, profile.hooks())), false);
             MinecraftBridge bridge = new MinecraftBridge(profile, mappings);
             NetworkOverlay overlay = new NetworkOverlay(bridge);
-            LoontailHooks.setOverlay(overlay);
+            // Bridge-init is owned by the hook dispatcher: it binds at the first render-enter using
+            // Minecraft's own loader, so the overlay no longer drives tryInit from the render frame.
+            LoontailHooks.install(overlay, bridge);
             AgentLog.AGENT.info("In-game UI enabled via " + profile.id()
                     + " (Minecraft Screen instrumentation registered)");
             return new Setup(overlay, bridge);

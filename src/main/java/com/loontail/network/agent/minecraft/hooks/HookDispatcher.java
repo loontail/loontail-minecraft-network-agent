@@ -2,6 +2,7 @@ package com.loontail.network.agent.minecraft.hooks;
 
 import com.loontail.network.agent.AgentClient;
 import com.loontail.network.agent.AgentLog;
+import com.loontail.network.agent.minecraft.McClient;
 import com.loontail.network.agent.minecraft.ui.NetworkOverlay;
 
 /**
@@ -11,15 +12,24 @@ import com.loontail.network.agent.minecraft.ui.NetworkOverlay;
  * dispatcher per test) without touching the byte-stable {@code INVOKESTATIC} surface the
  * transformer binds to (ADR-0016).
  *
- * <p>The nesting state ({@code renderDepth}/{@code renderScreen}/…) is render-thread-confined:
- * {@code onRenderEnter}/{@code onRenderExit} only ever run on Minecraft's render thread, so it
- * carries no synchronization and is intentionally not {@code volatile}. The dispatcher
- * reference itself is published once at install via {@link LoontailHooks#setOverlay} (a single
- * {@code volatile}), so the render thread sees a fully-constructed instance.
+ * <p>It also owns bridge-init: the {@link McClient} binds once at the FIRST
+ * {@link #onRenderEnter} — the earliest hook callback that carries a Minecraft object (the
+ * {@code screen}), so its class loader is Minecraft's own. {@code onClientTick} is {@code ()V}
+ * and carries no loader, so it cannot be the trigger. Init occurs at that first MC-carrying
+ * callback; the overlay then consumes the already-or-pending-ready bridge via {@code isReady()}
+ * and never re-checks {@code tryInit} per frame (ADR-0017).
+ *
+ * <p>The nesting state ({@code renderDepth}/{@code renderScreen}/…) and the one-shot
+ * {@code bridgeInitDriven} flag are render-thread-confined: {@code onRenderEnter}/
+ * {@code onRenderExit} only ever run on Minecraft's render thread, so they carry no
+ * synchronization and are intentionally not {@code volatile}. The dispatcher reference itself is
+ * published once at install via {@link LoontailHooks#install} (a single {@code volatile}), so the
+ * render thread sees a fully-constructed instance.
  */
 final class HookDispatcher {
 
     private final NetworkOverlay overlay;
+    private final McClient bridge;
 
     // Render nesting state (render thread only): a screen may render another via
     // super.render(); we capture (this, gfx) at the OUTERMOST entry and draw at the
@@ -33,8 +43,14 @@ final class HookDispatcher {
     private int renderMouseX;
     private int renderMouseY;
 
-    HookDispatcher(NetworkOverlay overlay) {
+    // why: bind-once owned here, not in the render frame — the bridge binds at the first
+    // render-enter using the screen's (Minecraft's own) loader, then this flag stops any further
+    // tryInit drive. tryInit is itself idempotent, so this is belt-and-braces, not the sole guard.
+    private boolean bridgeInitDriven;
+
+    HookDispatcher(NetworkOverlay overlay, McClient bridge) {
         this.overlay = overlay;
+        this.bridge = bridge;
     }
 
     void onClientTick() {
@@ -50,6 +66,7 @@ final class HookDispatcher {
     }
 
     void onRenderEnter(Object screen, Object guiGraphics, int mouseX, int mouseY) {
+        driveBridgeInit(screen);
         if (renderDepth == 0) {
             renderScreen = screen;
             renderGraphics = guiGraphics;
@@ -57,6 +74,21 @@ final class HookDispatcher {
             renderMouseY = mouseY;
         }
         renderDepth++;
+    }
+
+    /**
+     * Bind the bridge once, at the first render-enter, using the screen's class loader — which is
+     * Minecraft's own (the transformer instrumented {@code Screen.render}, so {@code screen} is a
+     * real Minecraft class). This is the earliest hook callback that carries an MC object; it
+     * preserves bind-once and never-before-a-Screen-loads, and moves the loader capture off the
+     * per-frame render path (ADR-0017).
+     */
+    private void driveBridgeInit(Object screen) {
+        if (bridgeInitDriven || bridge == null || screen == null) {
+            return;
+        }
+        bridgeInitDriven = true;
+        bridge.tryInit(screen.getClass().getClassLoader());
     }
 
     void onRenderExit() {

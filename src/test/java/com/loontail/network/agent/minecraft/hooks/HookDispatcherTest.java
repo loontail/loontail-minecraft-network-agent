@@ -51,7 +51,7 @@ class HookDispatcherTest {
 
     @Test
     void enterCapturesOutermostScreenGraphicsAndCursor() throws Exception {
-        HookDispatcher d = new HookDispatcher(null);
+        HookDispatcher d = new HookDispatcher(null, null);
         Object outerScreen = new Object();
         Object outerGfx = new Object();
 
@@ -66,7 +66,7 @@ class HookDispatcherTest {
 
     @Test
     void nestedEnterDoesNotRecaptureUntilOutermostClears() throws Exception {
-        HookDispatcher d = new HookDispatcher(null);
+        HookDispatcher d = new HookDispatcher(null, null);
         Object outerScreen = new Object();
         Object outerGfx = new Object();
         Object innerScreen = new Object();
@@ -84,7 +84,7 @@ class HookDispatcherTest {
 
     @Test
     void exitClearsCaptureOnlyAtOutermost() throws Exception {
-        HookDispatcher d = new HookDispatcher(null);
+        HookDispatcher d = new HookDispatcher(null, null);
         Object outerScreen = new Object();
         Object outerGfx = new Object();
 
@@ -104,7 +104,7 @@ class HookDispatcherTest {
 
     @Test
     void balancedEnterExitReturnsToZero() throws Exception {
-        HookDispatcher d = new HookDispatcher(null);
+        HookDispatcher d = new HookDispatcher(null, null);
         d.onRenderEnter(new Object(), new Object(), 0, 0);
         d.onRenderExit();
         assertEquals(0, depth(d), "a balanced enter/exit leaves depth at zero");
@@ -113,7 +113,7 @@ class HookDispatcherTest {
 
     @Test
     void exitWithNoOverlayIsANoOpAndDoesNotThrow() throws Exception {
-        HookDispatcher d = new HookDispatcher(null);
+        HookDispatcher d = new HookDispatcher(null, null);
         d.onRenderEnter(new Object(), new Object(), 0, 0);
         d.onRenderExit(); // overlay is null → no draw, no throw
         assertEquals(0, depth(d), "exit still completes the bookkeeping with no overlay");
@@ -121,7 +121,7 @@ class HookDispatcherTest {
 
     @Test
     void inputHooksFallThroughToFalseWithNoOverlay() {
-        HookDispatcher d = new HookDispatcher(null);
+        HookDispatcher d = new HookDispatcher(null, null);
         assertFalse(d.onMouseClick(new Object(), 0.0, 0.0, 0), "mouse click not consumed without an overlay");
         assertFalse(d.onMouseScroll(new Object(), 0.0, 0.0, 0.0, 0.0), "scroll not consumed");
         assertFalse(d.onKeyPress(new Object(), 0, 0, 0), "key not consumed");
@@ -133,7 +133,7 @@ class HookDispatcherTest {
 
     @Test
     void clientTickIsANoOpWithoutAnInstalledAgentClient() {
-        HookDispatcher d = new HookDispatcher(null);
+        HookDispatcher d = new HookDispatcher(null, null);
         d.onClientTick(); // AgentClient.get() is null in the test JVM → returns early, no throw
     }
 }

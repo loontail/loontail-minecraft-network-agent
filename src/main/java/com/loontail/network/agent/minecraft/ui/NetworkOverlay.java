@@ -70,7 +70,10 @@ public final class NetworkOverlay implements NetworkUi {
     // --- Render (render thread) --------------------------------------------
 
     public void onRender(Object screen, Object guiGraphics, int mouseX, int mouseY) {
-        if (failed || !bridge.tryInit(screen.getClass().getClassLoader()) || !ourScreen(screen)) {
+        // Bridge-init is owned by the dispatcher (driven at the first render-enter using Minecraft's
+        // own loader); here we only consume the already-or-pending-ready bridge — no per-frame
+        // tryInit re-check (ADR-0017).
+        if (failed || !bridge.isReady() || !ourScreen(screen)) {
             return;
         }
         try {

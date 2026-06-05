@@ -1,5 +1,6 @@
 package com.loontail.network.agent.minecraft.hooks;
 
+import com.loontail.network.agent.minecraft.McClient;
 import com.loontail.network.agent.minecraft.ui.NetworkOverlay;
 
 /**
@@ -9,10 +10,11 @@ import com.loontail.network.agent.minecraft.ui.NetworkOverlay;
  * <p>Kept tiny and dependency-light on purpose: the injected {@code INVOKESTATIC}
  * references these methods by name + descriptor, so their signatures are a byte-stable
  * ABI and must not change. Each static is a thin shim delegating to a swappable instance
- * {@link HookDispatcher} (ADR-0016) that holds the overlay + render-nesting state; the
- * dispatcher is published once at install via {@link #setOverlay} through a single
- * {@code volatile}. With no dispatcher installed the void hooks no-op and the input hooks
- * default to {@code false} (not consumed), so vanilla keeps handling the event.
+ * {@link HookDispatcher} (ADR-0016) that holds the overlay + render-nesting state (and owns
+ * bridge-init at the first render-enter, ADR-0017); the dispatcher is published once at install
+ * via {@link #install} through a single {@code volatile}. With no dispatcher installed the void
+ * hooks no-op and the input hooks default to {@code false} (not consumed), so vanilla keeps
+ * handling the event.
  */
 public final class LoontailHooks {
 
@@ -21,8 +23,17 @@ public final class LoontailHooks {
     private LoontailHooks() {
     }
 
+    /**
+     * Install the overlay and the {@link McClient} the dispatcher binds at the first render-enter.
+     * Production passes both; the no-overlay path (and tests verifying the fall-through guard) call
+     * {@link #setOverlay} with {@code null}.
+     */
+    public static void install(NetworkOverlay overlay, McClient bridge) {
+        dispatcher = new HookDispatcher(overlay, bridge);
+    }
+
     public static void setOverlay(NetworkOverlay value) {
-        dispatcher = new HookDispatcher(value);
+        install(value, null);
     }
 
     /** {@code Minecraft.tick()} — drives auto open-to-LAN + advertising. */
