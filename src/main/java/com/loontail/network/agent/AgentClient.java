@@ -33,6 +33,7 @@ public final class AgentClient {
     // failed and clearing the "joined" state (~30s at 20 tps).
     private static final int JOIN_GRACE_TICKS = 600;
 
+    private final AgentSettings settings;
     private final NetworkConfig config;
     private final LoontailNetwork network;
     private final NetworkUi ui;
@@ -54,13 +55,14 @@ public final class AgentClient {
     private int tickFailureStreak; // render-thread-confined (onClientTick only)
     private int joinGraceTicks; // render-thread-confined (onClientTick only)
 
-    public AgentClient(NetworkConfig config, MainThreadExecutor mainThread, NetworkUi ui,
+    public AgentClient(AgentSettings settings, MainThreadExecutor background, NetworkUi ui,
                        MinecraftBridge bridge) {
-        this.config = config;
+        this.settings = settings;
+        this.config = settings.networkConfig();
         this.ui = ui;
         this.bridge = bridge;
-        this.background = mainThread;
-        this.network = LoontailNetwork.init(config, mainThread, AgentLog.NETWORK, AgentLog.RELAY);
+        this.background = background;
+        this.network = LoontailNetwork.init(config, background, AgentLog.NETWORK, AgentLog.RELAY);
         AgentEventListener listener = new AgentEventListener(network, ui, this);
         this.signaling = new SignalingClient(
                 config.wsBaseUrl(), network.session()::token, listener, AgentLog.RELAY,
@@ -324,7 +326,7 @@ public final class AgentClient {
      * mode hosts offline so offline test accounts can join.
      */
     private void applyHostOnlineMode(Object server) {
-        boolean online = !AgentConfig.devMode();
+        boolean online = !settings.devMode();
         try {
             bridge.setServerOnlineMode(server, online);
             AgentLog.NETWORK.info("Hosted world online-mode = " + online

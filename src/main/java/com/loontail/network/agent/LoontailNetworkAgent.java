@@ -61,15 +61,17 @@ public final class LoontailNetworkAgent {
         }
         started = true;
         try {
-            AgentArgs.parse(agentArgs).applyAsSystemProperties();
-            AgentLog.AGENT.info("Loontail Minecraft Network agent " + AgentConfig.modVersion()
+            AgentSettings settings = AgentSettings.from(PropertySource.SYSTEM, AgentArgs.parse(agentArgs));
+            AgentLog.configureDebug(settings.debug());
+            Lang.configure(settings.lang());
+            AgentLog.AGENT.info("Loontail Minecraft Network agent " + settings.version()
                     + " starting (premain)");
 
             // Set the UI up synchronously so the Screen transformer is registered
             // before Minecraft loads its Screen class.
-            Setup setup = setupUi(instrumentation);
+            Setup setup = setupUi(settings, instrumentation);
 
-            Thread init = new Thread(() -> bootstrapNetwork(setup), "loontail-agent-init");
+            Thread init = new Thread(() -> bootstrapNetwork(settings, setup), "loontail-agent-init");
             init.setDaemon(true);
             init.start();
         } catch (Throwable failure) {
@@ -82,8 +84,8 @@ public final class LoontailNetworkAgent {
     }
 
     /** Build the in-game UI, or fall back to logging-only (never a window). */
-    private static Setup setupUi(Instrumentation instrumentation) {
-        if (AgentConfig.headless()) {
+    private static Setup setupUi(AgentSettings settings, Instrumentation instrumentation) {
+        if (settings.headless()) {
             AgentLog.AGENT.info("Headless mode requested — in-game UI disabled (logging only)");
             return disabled();
         }
@@ -135,12 +137,12 @@ public final class LoontailNetworkAgent {
         return new Setup(new NoopNetworkUi(), null);
     }
 
-    private static void bootstrapNetwork(Setup setup) {
+    private static void bootstrapNetwork(AgentSettings settings, Setup setup) {
         try {
-            NetworkConfig config = AgentConfig.load();
+            NetworkConfig config = settings.networkConfig();
             AgentLog.AGENT.info("Service URL: " + config.httpBaseUrl());
-            MainThreadExecutor mainThread = backgroundExecutor();
-            AgentClient client = new AgentClient(config, mainThread, setup.ui(), setup.bridge());
+            MainThreadExecutor background = backgroundExecutor();
+            AgentClient client = new AgentClient(settings, background, setup.ui(), setup.bridge());
             client.start();
             AgentLog.AGENT.info("Loontail Minecraft Network agent ready");
         } catch (Throwable failure) {

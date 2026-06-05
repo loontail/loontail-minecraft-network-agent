@@ -15,28 +15,50 @@ import java.util.Map;
  * files. Loads {@code en_us} as the base and overlays the user's language when
  * available (currently {@code ru_ru}). Keys mirror the mod's translation keys,
  * with {@code %s} placeholders formatted via {@link String#format}.
+ *
+ * <p>The active locale is <em>injectable</em>: it defaults to the JVM language at
+ * class-load (behavior-equivalent to the old static reader) but the composition root
+ * can rebuild the table for a resolved {@link AgentSettings#lang()} via
+ * {@link #configure(String)} (ADR-0025). The static {@link #t} accessors and en/ru parity
+ * are unchanged.
  */
 public final class Lang {
 
     private static final Map<String, String> STRINGS = new HashMap<>();
 
     static {
-        load("en_us");
-        // Overlay a translated file when one ships for the user's language.
-        if ("ru".equals(languageOverride())) {
-            load("ru_ru");
-        }
+        rebuild(defaultLanguage());
     }
 
     private Lang() {
     }
 
-    private static String languageOverride() {
+    /**
+     * Rebuild the table for {@code language} (e.g. {@code "ru"}). Used once at startup with the
+     * resolved {@link AgentSettings#lang()} so the overlay language is configurable rather than
+     * frozen from {@link Locale#getDefault()} at class-load. {@code null}/blank → English only.
+     */
+    public static synchronized void configure(String language) {
+        rebuild(language);
+    }
+
+    private static String defaultLanguage() {
         String forced = System.getProperty("loontail.network.lang");
         if (forced != null && !forced.isBlank()) {
-            return forced.trim().toLowerCase(Locale.ROOT);
+            return forced;
         }
         return Locale.getDefault().getLanguage();
+    }
+
+    private static void rebuild(String language) {
+        STRINGS.clear();
+        load("en_us");
+        // Overlay a translated file when one ships for the user's language.
+        String normalized = (language == null || language.isBlank())
+                ? "" : language.trim().toLowerCase(Locale.ROOT);
+        if ("ru".equals(normalized)) {
+            load("ru_ru");
+        }
     }
 
     private static void load(String code) {

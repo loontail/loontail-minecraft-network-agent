@@ -6,10 +6,11 @@ import java.util.Map;
 /**
  * Parses the optional {@code -javaagent:agent.jar=key=value,key2=value2} argument
  * string. These act as a convenience alternative to {@code -D} system properties
- * for the few settings the launcher may want to pass inline.
+ * for the settings the launcher may want to pass inline; {@link AgentSettings}
+ * consults them directly (a system property of the same key still wins).
  *
- * <p>Supported keys: {@code serviceUrl}, {@code headless}, {@code debug},
- * {@code autoAdvertise}.
+ * <p>Recognized keys: {@code serviceUrl}, {@code headless}, {@code devMode},
+ * {@code debug}, {@code autoAdvertise}, {@code lang}, {@code agentVersion}.
  */
 public final class AgentArgs {
 
@@ -35,25 +36,6 @@ public final class AgentArgs {
     /** Returns the value, or {@code null} if absent/blank. */
     public String get(String key) {
         String value = values.get(key);
-        return (value == null || value.isBlank()) ? null : value;
-    }
-
-    /**
-     * Promote agent args to system properties so the rest of the agent can read
-     * them uniformly through {@link AgentConfig}. Never overwrites a property the
-     * user already set on the command line.
-     */
-    public void applyAsSystemProperties() {
-        promote("serviceUrl", "loontail.network.serviceUrl");
-        promote("headless", "loontail.network.headless");
-        promote("debug", "loontail.network.debug");
-        promote("autoAdvertise", "loontail.network.autoAdvertise");
-    }
-
-    private void promote(String argKey, String propertyKey) {
-        String value = get(argKey);
-        if (value != null && System.getProperty(propertyKey) == null) {
-            System.setProperty(propertyKey, value);
-        }
+        return (value == null || value.isBlank()) ? null : value.trim();
     }
 }
