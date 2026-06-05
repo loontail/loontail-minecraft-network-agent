@@ -13,5 +13,5 @@ interface OverlayModal {
     String title(NetworkOverlay host);
 
     /** Draw the modal's content inside {@code body} (already clipped + raised). */
-    void render(NetworkOverlay host, Canvas canvas, Rect body) throws Exception;
+    void render(NetworkOverlay host, Surface canvas, Rect body) throws Exception;
 }

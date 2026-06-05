@@ -84,7 +84,7 @@ public final class NetworkOverlay implements NetworkUi {
             toasts.flush();
             int screenWidth = bridge.screenWidth(screen);
             int screenHeight = bridge.screenHeight(screen);
-            Canvas canvas = new Canvas(bridge, guiGraphics, bridge.currentFont());
+            Surface canvas = new Canvas(bridge, guiGraphics, bridge.currentFont(), screenWidth, screenHeight);
             hotspots.clear();
             this.mouseX = mouseX;
             this.mouseY = mouseY;
@@ -94,7 +94,7 @@ public final class NetworkOverlay implements NetworkUi {
                 if (modal == ModalKind.NONE) {
                     entryBar.draw(canvas);
                 } else {
-                    modalPanel = modalShell.draw(canvas, modal, screenWidth, screenHeight);
+                    modalPanel = modalShell.draw(canvas, modal);
                 }
             } finally {
                 canvas.popLayer();
@@ -127,7 +127,7 @@ public final class NetworkOverlay implements NetworkUi {
      * primary or hovered) and a 1px top-highlight / bottom-shadow bevel. Monochrome —
      * hierarchy comes from face brightness, not colour. Draws and hit-tests.
      */
-    void button(Canvas canvas, Rect rect, String label, boolean primary, boolean enabled,
+    void button(Surface canvas, Rect rect, String label, boolean primary, boolean enabled,
                 Runnable onClick) throws Exception {
         boolean hovered = enabled && hover(rect);
         int face = !enabled ? Theme.BTN_DISABLED
@@ -146,7 +146,7 @@ public final class NetworkOverlay implements NetworkUi {
      * A minimal icon button (✕ and the like) — NOT a Minecraft button: just the glyph
      * with a hover highlight, no frame or bevel. A "✕" glyph uses the close icon.
      */
-    void iconButton(Canvas canvas, Rect rect, String glyph, boolean enabled, Runnable onClick)
+    void iconButton(Surface canvas, Rect rect, String glyph, boolean enabled, Runnable onClick)
             throws Exception {
         boolean hovered = enabled && hover(rect);
         if (hovered) {
@@ -168,7 +168,7 @@ public final class NetworkOverlay implements NetworkUi {
      * right. The whole row is clickable (and hover-highlights). Monochrome — on shows a
      * light track with a dark knob on the right, off a dark track with a light knob left.
      */
-    void toggleSwitch(Canvas canvas, Rect row, String label, boolean on, Runnable onToggle)
+    void toggleSwitch(Surface canvas, Rect row, String label, boolean on, Runnable onToggle)
             throws Exception {
         int pad = Theme.PAD;
         boolean hovered = hover(row);
@@ -195,7 +195,7 @@ public final class NetworkOverlay implements NetworkUi {
     }
 
     /** The search field for the friends modal: draws text/placeholder/caret, focus on click. */
-    void searchField(Canvas canvas, Rect rect) throws Exception {
+    void searchField(Surface canvas, Rect rect) throws Exception {
         canvas.panel(rect.x(), rect.y(), rect.width(), rect.height(), Theme.FIELD,
                 searchFocused ? Theme.FOCUS : Theme.BORDER);
         int textX = rect.x() + 6;
@@ -224,7 +224,7 @@ public final class NetworkOverlay implements NetworkUi {
     }
 
     /** A thin scrollbar on the right edge of {@code view} when content overflows. */
-    void scrollbar(Canvas canvas, Rect view, int contentHeight) throws Exception {
+    void scrollbar(Surface canvas, Rect view, int contentHeight) throws Exception {
         if (contentHeight <= view.height()) {
             return;
         }

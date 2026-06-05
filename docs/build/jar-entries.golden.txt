@@ -78,6 +78,7 @@ com/loontail/network/agent/minecraft/ui/Rect.class
 com/loontail/network/agent/minecraft/ui/RowList$Action.class
 com/loontail/network/agent/minecraft/ui/RowList$Row.class
 com/loontail/network/agent/minecraft/ui/RowList.class
+com/loontail/network/agent/minecraft/ui/Surface.class
 com/loontail/network/agent/minecraft/ui/Theme$1.class
 com/loontail/network/agent/minecraft/ui/Theme.class
 com/loontail/network/agent/minecraft/ui/Toasts.class

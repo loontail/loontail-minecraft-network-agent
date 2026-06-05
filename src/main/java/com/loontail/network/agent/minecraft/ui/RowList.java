@@ -72,7 +72,7 @@ final class RowList {
     }
 
     /** Draw the scrollable list of {@code rows} inside {@code region}. */
-    static void draw(NetworkOverlay host, Canvas canvas, Rect region, List<Row> rows) throws Exception {
+    static void draw(NetworkOverlay host, Surface canvas, Rect region, List<Row> rows) throws Exception {
         int rowHeight = Theme.ROW_H;
         int contentHeight = rows.size() * rowHeight;
         host.setContentHeight(contentHeight, region.height());
@@ -92,7 +92,7 @@ final class RowList {
         host.scrollbar(canvas, region, contentHeight);
     }
 
-    private static void drawRow(NetworkOverlay host, Canvas canvas, Rect region, Row row, int y,
+    private static void drawRow(NetworkOverlay host, Surface canvas, Rect region, Row row, int y,
                                 int height) throws Exception {
         int pad = Theme.PAD;
         int x = region.x() + pad;

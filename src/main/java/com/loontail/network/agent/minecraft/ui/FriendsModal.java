@@ -27,7 +27,7 @@ final class FriendsModal implements OverlayModal {
     }
 
     @Override
-    public void render(NetworkOverlay host, Canvas canvas, Rect body) throws Exception {
+    public void render(NetworkOverlay host, Surface canvas, Rect body) throws Exception {
         AgentRuntime network = host.network();
         int pad = Theme.PAD;
         int x = body.x() + pad;

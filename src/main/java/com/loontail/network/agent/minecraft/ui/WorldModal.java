@@ -22,7 +22,7 @@ final class WorldModal implements OverlayModal {
     }
 
     @Override
-    public void render(NetworkOverlay host, Canvas canvas, Rect body) throws Exception {
+    public void render(NetworkOverlay host, Surface canvas, Rect body) throws Exception {
         AgentRuntime network = host.network();
         if (network == null || !network.presence().isHostingWorld()) {
             canvas.textCentered(Lang.t("loontail.network.manage.no_players.title"), body.centerX(),

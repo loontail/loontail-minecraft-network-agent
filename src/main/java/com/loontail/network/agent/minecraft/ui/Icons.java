@@ -34,7 +34,7 @@ final class Icons {
      * tinted by ARGB {@code color}. Returns {@code false} if textures are unavailable
      * (so the caller can fall back to a pixel-drawn icon).
      */
-    boolean draw(Canvas canvas, String name, int centerX, int centerY, int size, int color)
+    boolean draw(Surface canvas, String name, int centerX, int centerY, int size, int color)
             throws Exception {
         ensureRegistered();
         Object location = locations.get(name);

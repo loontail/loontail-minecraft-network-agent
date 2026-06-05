@@ -24,7 +24,7 @@ final class ActivityModal implements OverlayModal {
     }
 
     @Override
-    public void render(NetworkOverlay host, Canvas canvas, Rect body) throws Exception {
+    public void render(NetworkOverlay host, Surface canvas, Rect body) throws Exception {
         AgentRuntime network = host.network();
         Rect list = new Rect(body.x(), body.y() + Theme.GAP, body.width(),
                 body.height() - Theme.GAP - 2);

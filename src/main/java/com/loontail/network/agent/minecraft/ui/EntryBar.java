@@ -17,7 +17,7 @@ final class EntryBar {
         this.icons = icons;
     }
 
-    void draw(Canvas canvas) throws Exception {
+    void draw(Surface canvas) throws Exception {
         int x = Theme.PAD;
         int y = Theme.PAD;
         // User chip: avatar + name.
@@ -54,7 +54,7 @@ final class EntryBar {
         }
     }
 
-    private void chipBackground(Canvas canvas, Rect chip) throws Exception {
+    private void chipBackground(Surface canvas, Rect chip) throws Exception {
         canvas.bevelBox(chip.x(), chip.y(), chip.width(), chip.height(),
                 overlay.hover(chip) ? Theme.BTN_HOVER : Theme.BTN, Theme.FRAME, Theme.BEVEL_LIGHT,
                 Theme.BEVEL_DARK);

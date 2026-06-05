@@ -22,8 +22,9 @@ final class ModalShell {
     }
 
     /** Draw the modal chrome + the active modal's body; returns the panel rect for hit-testing. */
-    Rect draw(Canvas canvas, NetworkOverlay.ModalKind kind, int screenWidth, int screenHeight)
-            throws Exception {
+    Rect draw(Surface canvas, NetworkOverlay.ModalKind kind) throws Exception {
+        int screenWidth = canvas.width();
+        int screenHeight = canvas.height();
         canvas.rect(0, 0, screenWidth, screenHeight, Theme.SCRIM);
 
         int width = clamp(screenWidth - 48, 220, 320);
