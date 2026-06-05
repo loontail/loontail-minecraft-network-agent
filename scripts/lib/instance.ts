@@ -41,8 +41,9 @@ export const ensureBaseInstalled = async (input: {
   readonly baseDir: string;
   readonly version: string;
   readonly onEvent?: (event: ProgressEvent) => void;
+  readonly signal?: AbortSignal;
 }): Promise<void> => {
-  const { kit, baseDir, version } = input;
+  const { kit, baseDir, version, signal } = input;
   mkdirSync(baseDir, { recursive: true });
   const target = await kit.targets.resolve({
     id: `loontail-base-${version}`,
@@ -53,7 +54,10 @@ export const ensureBaseInstalled = async (input: {
   const preflight = await kit.launch.preflight(target);
   if (preflight.ok) return;
   const plan = await kit.install.plan(target);
-  await kit.install.run(plan, input.onEvent ? { onEvent: input.onEvent } : {});
+  await kit.install.run(plan, {
+    ...(input.onEvent ? { onEvent: input.onEvent } : {}),
+    ...(signal ? { signal } : {}),
+  });
 };
 
 /**

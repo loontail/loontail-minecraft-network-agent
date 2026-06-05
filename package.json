@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "biome check ./scripts",
     "format": "biome format --write ./scripts",
-    "test": "node --import tsx/esm --test scripts/lib/args.test.ts"
+    "test": "node --import tsx/esm --test scripts/lib/args.test.ts scripts/lib/agent.test.ts scripts/lib/smoke.test.ts"
   },
   "dependencies": {
     "@loontail/minecraft-kit": "0.8.14"
