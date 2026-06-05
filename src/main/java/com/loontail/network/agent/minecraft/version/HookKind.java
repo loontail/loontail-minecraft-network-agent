@@ -18,10 +18,15 @@ public enum HookKind {
     CLIENT_TICK,
 
     /**
-     * Before every {@code RETURN} of {@code Screen.render(GuiGraphics,int,int,float)}:
-     * {@code LoontailHooks.onRenderOverlay(this, gfx)} — draws the overlay on top of
-     * everything the screen already drew. Loads {@code this} and the graphics context.
+     * On {@code Screen.render(GuiGraphics,int,int,float)}: capture
+     * {@code (this, gfx, mouseX, mouseY)} at ENTRY via {@code LoontailHooks.onRenderEnter}
+     * and draw the overlay before every {@code RETURN} via {@code LoontailHooks.onRenderExit},
+     * so it lands on top of everything the screen already drew, exactly once across nested
+     * {@code super.render(...)} calls. The tail can't reload the locals (render() chops them at
+     * return), which is why the graphics context is captured at entry.
      */
+    // why: the instrumented method is render() — NOT renderBackground (a pre-refactor name kept
+    // only in stale doc prose); do not "add the missing renderBackground hook".
     RENDER_OVERLAY,
 
     /** At ENTRY of {@code mouseClicked(double,double,int)}: consume if the overlay handled it. */

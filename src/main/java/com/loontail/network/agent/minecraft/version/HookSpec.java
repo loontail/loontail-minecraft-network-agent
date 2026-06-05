@@ -6,9 +6,13 @@ package com.loontail.network.agent.minecraft.version;
  * name and descriptor through the mappings before handing it to the transformer.
  *
  * <p>{@code instrumentClass} and {@code declaringClass} differ only for overrides:
- * to hook {@code TitleScreen.renderBackground} (an override that keeps the
- * panorama) the bytecode lives in {@code TitleScreen}, but the obfuscated method
- * name is taken from the base {@code Screen} member table where it is declared.
+ * to hook {@code TitleScreen.render} (an override that keeps the panorama) the
+ * bytecode lives in {@code TitleScreen}, but the obfuscated method name is taken
+ * from the base {@code Screen} member table where it is declared.
+ *
+ * <p>// why: the render hook targets {@code render} — {@code renderBackground} (and
+ * {@code setInitialFocus}/{@code onScreenInit}) are PRE-refactor names that survive only in
+ * doc prose; there is no such hook in source, so no change should "restore" one.
  *
  * @param instrumentClass Mojmap class whose bytecode is transformed
  * @param declaringClass  Mojmap class whose member table holds the method's

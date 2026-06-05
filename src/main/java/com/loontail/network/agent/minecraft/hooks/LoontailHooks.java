@@ -80,7 +80,7 @@ public final class LoontailHooks {
         try {
             target.onRender(screen, guiGraphics, renderMouseX, renderMouseY);
         } catch (Throwable failure) {
-            AgentLog.HOOKS.debug("onRenderOverlay hook error: " + failure);
+            AgentLog.HOOKS.debug("onRenderExit hook error: " + failure);
         }
     }
 
