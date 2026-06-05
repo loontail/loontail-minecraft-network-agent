@@ -1,5 +1,6 @@
 plugins {
     id 'java'
+    id 'com.gradleup.shadow' version '9.4.2'
 }
 
 version = project.agent_version
@@ -14,41 +15,72 @@ repositories {
 }
 
 dependencies {
-    // Gson + ASM are vendored under libs/ (so the build is fully offline) and
-    // bundled into the agent jar (see the jar task) so the agent is self-contained
-    // on a vanilla classpath. Gson does the JSON; ASM instruments Minecraft's
-    // Screen class to embed the network UI in-game.
+    // Gson + ASM are vendored under libs/ and relocated into the shipped jar (see
+    // shadowJar) so the agent is self-contained and cannot collide with a host's
+    // own gson/asm on Minecraft's classpath. They are the ONLY runtime dependencies.
     implementation files("libs/gson-${project.gson_version}.jar")
     implementation files('libs/asm-9.10.1.jar')
+
+    // Test scope only — never enters the shipped jar (enforced by the jar-purity gate).
+    testImplementation platform('org.junit:junit-bom:6.1.0')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
-    }
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
-}
-
+// Cross-compile to 21 bytecode on whatever JDK (>=21) runs the build; no JDK-21
+// toolchain is required (this machine ships JDK 25). CI may pin a real 21 toolchain.
 tasks.withType(JavaCompile).configureEach {
-    it.options.encoding = 'UTF-8'
-    it.options.release = 21
+    options.encoding = 'UTF-8'
+    options.release = 21
 }
 
-jar {
-    // The Java Agent contract: premain/agentmain entry points and a self-contained
-    // classpath. The jar bundles Gson so vanilla Minecraft needs no extra jars.
+// Byte-for-byte reproducible archives so the jar-parity gate can compare builds.
+tasks.withType(AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    dirPermissions { unix(0755) }
+    filePermissions { unix(0644) }
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    // Temporary: the suite is mid-migration to JUnit 5 (Wave 0/W2). Once tests are
+    // discovered, MinTestCountGate enforces a real floor and this is removed.
+    failOnNoDiscoveredTests = false
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        exceptionFormat = 'full'
+    }
+}
+
+// The single shipped artifact is the relocated fat jar (the Java Agent). The thin
+// jar is disabled so build/libs holds exactly one jar.
+tasks.named('jar') {
+    enabled = false
+}
+
+tasks.named('shadowJar') {
+    archiveClassifier = ''
+    relocate 'com.google.gson', 'com.loontail.network.agent.shaded.gson'
+    relocate 'org.objectweb.asm', 'com.loontail.network.agent.shaded.asm'
+    exclude 'META-INF/maven/**'
+    exclude 'META-INF/proguard/**'
+    exclude 'module-info.class'
+    exclude 'META-INF/versions/**/module-info.class'
+    exclude 'META-INF/*.SF'
+    exclude 'META-INF/*.DSA'
+    exclude 'META-INF/*.RSA'
     manifest {
         attributes(
                 'Premain-Class': 'com.loontail.network.agent.LoontailNetworkAgent',
                 'Can-Redefine-Classes': 'false',
                 'Can-Retransform-Classes': 'false',
                 'Implementation-Title': 'Loontail Minecraft Network Agent',
-                'Implementation-Version': project.version
+                'Implementation-Version': project.version,
         )
     }
-    from {
-        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
-    }
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+tasks.named('assemble') {
+    dependsOn tasks.named('shadowJar')
 }
