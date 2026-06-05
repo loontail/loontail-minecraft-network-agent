@@ -44,9 +44,7 @@ tasks.withType(AbstractArchiveTask).configureEach {
 
 tasks.named('test') {
     useJUnitPlatform()
-    // Temporary: the suite is mid-migration to JUnit 5 (Wave 0/W2). Once tests are
-    // discovered, MinTestCountGate enforces a real floor and this is removed.
-    failOnNoDiscoveredTests = false
+    dependsOn tasks.named('shadowJar')
     testLogging {
         events 'passed', 'skipped', 'failed'
         exceptionFormat = 'full'

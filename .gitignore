@@ -1,5 +1,8 @@
 .gradle/
 build/
+# Un-ignore the com.loontail.network.build test package (build/ above is too broad).
+!src/test/java/**/build/
+!src/test/java/**/build/**
 bin/
 *.class
 .idea/
