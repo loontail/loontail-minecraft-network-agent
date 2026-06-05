@@ -174,17 +174,22 @@ just the affected feature, not the game.
 
 ## Build
 
-Requires JDK 21+ (resolved from `JAVA_HOME`, then `PATH`). The canonical build is the
-manual fat-jar script — there is no Gradle wrapper in the repo. From this folder:
+The canonical build uses the Gradle Shadow plugin (wrapper committed at `gradlew` /
+`gradlew.bat`). Requires JDK 21+ on `JAVA_HOME` or `PATH`.
 
 ```
-powershell -ExecutionPolicy Bypass -File .\build-agent.ps1
+.\gradlew.bat shadowJar        # Windows
+./gradlew shadowJar            # Linux / macOS
 ```
 
-It compiles with `--release 21`, vendors Gson + ASM from `libs/`, sets `Premain-Class`,
-and writes the self-contained agent jar to
-`build/libs/loontail-minecraft-network-agent-<version>.jar` (version read from
-`gradle.properties`). The `build.gradle` `jar` task mirrors this if you wire up Gradle.
+This applies relocation (`com.google.gson` → `com.loontail.network.agent.shaded.gson`,
+`org.objectweb.asm` → `…shaded.asm`) and produces a reproducible, pure agent jar at
+`build/libs/loontail-minecraft-network-agent-<version>.jar`. The committed entry list
+at `docs/build/jar-entries.golden.txt` is the reference for the CI parity gate.
+
+`build-agent.ps1` is a **deprecated offline fallback** for environments where the
+Gradle wrapper cannot fetch its distribution. It does not apply relocation and must not
+be used as the shipped artifact.
 
 Offline checks: `run-tests.ps1` (the dependency-free `TestMain` suite) and
 `verify-versions.ps1` (the cross-version capability report + support matrix).

@@ -1,8 +1,10 @@
 .gradle/
 build/
-# Un-ignore the com.loontail.network.build test package (build/ above is too broad).
+# Un-ignore source and docs paths whose directory segment happens to be named "build".
 !src/test/java/**/build/
 !src/test/java/**/build/**
+!docs/build/
+!docs/build/**
 bin/
 *.class
 .idea/

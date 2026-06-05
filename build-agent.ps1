@@ -1,8 +1,16 @@
-# Offline manual build for the Loontail Minecraft Network agent jar.
-# This machine has no gradle/JDK21, only JDK 25 — so we compile with
-# `--release 21` and assemble the fat jar by hand (own classes + resources +
-# vendored gson/asm class trees, minus their META-INF), with the Java Agent
-# manifest. Mirrors the gradle `jar` task. Run: powershell -File build-agent.ps1
+# DEPRECATED — offline fallback only; does NOT produce the shipped jar.
+#
+# The shipped artifact is built exclusively by `.\gradlew.bat shadowJar`, which
+# applies relocation (gson→com.loontail.network.agent.shaded.gson,
+# asm→…shaded.asm) and reproducible-archive settings. This script does NOT
+# relocate, so its output differs structurally from the Gradle jar and must not
+# be distributed as the agent. Use it only when Gradle is unavailable (no
+# network to fetch the wrapper, no cached distribution).
+#
+# CI parity job compares the Gradle jar entry list against
+# docs/build/jar-entries.golden.txt; this script is NOT part of that gate.
+#
+# Original usage: powershell -File build-agent.ps1
 $ErrorActionPreference = 'Stop'
 
 # Resolve the JDK (21+): JAVA_HOME, then PATH, then a known install as a last resort.
