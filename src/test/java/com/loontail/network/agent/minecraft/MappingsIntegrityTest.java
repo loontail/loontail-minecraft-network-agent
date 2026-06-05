@@ -3,9 +3,10 @@ package com.loontail.network.agent.minecraft;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.loontail.network.agent.minecraft.MappingProvider.Manifest;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
@@ -13,38 +14,39 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Characterization pin for {@link MappingProvider#load}'s download path, driven against a loopback
- * {@link HttpServer} on {@code 127.0.0.1:0}, fully offline. A temp gameDir holds a
- * {@code versions/<v>/<v>.json} whose {@code downloads.client_mappings.url} points at the test
- * server, so {@code MappingProvider.load(...)} actually downloads and caches a fake {@code client.txt}.
+ * Integrity pin for {@link MappingProvider}'s download path (ADR-0024 / W4-T10), driven against a
+ * loopback {@link HttpServer} on {@code 127.0.0.1:0}, fully offline. The download mechanics
+ * (status + SHA-1 + size verification, atomic sibling-temp write, redirect following) are exercised
+ * through the package-private {@link MappingProvider#download} seam with a loopback client; the
+ * HTTPS-only enforcement is exercised end-to-end through the public {@link MappingProvider#load} with
+ * a temp {@code versions/<v>/<v>.json} whose {@code client_mappings.url} is plaintext.
  *
- * <p>This pins TODAY's behavior so the W4 integrity fix (ADR-0024 / W4-T10) is attributable:
+ * <p>These assertions describe the NEW safe behavior:
  * <ul>
- *   <li>the download performs NO SHA-1 / size verification — a body that matches no real digest is
- *       still accepted and parsed;</li>
- *   <li>the write is NON-ATOMIC: {@code ofFile} streams straight onto the final cache path
- *       ({@code versions/<v>/client.txt}), not a temp sibling that is then moved;</li>
- *   <li>the {@code MappingSource.usable()} contract and the {@link MappingSource.IdentityRuntime}
- *       (26.x deobfuscated) bypass are preserved — the calendar path never touches the network.</li>
+ *   <li>a SHA-1 (or size) mismatch fails the download and never writes the cache;</li>
+ *   <li>the write is atomic — a verified sibling temp is moved onto {@code client.txt}, leaving no
+ *       {@code .part} sibling and never a half-written final file;</li>
+ *   <li>a non-{@code https} {@code client_mappings.url} is rejected before any request;</li>
+ *   <li>a 3xx redirect is followed ({@link HttpClient.Redirect#NORMAL});</li>
+ *   <li>the {@link MappingSource.IdentityRuntime} (26.x deobfuscated) bypass never touches the
+ *       network.</li>
  * </ul>
- *
- * <p>The assertions the W4 fix must satisfy (SHA-1 mismatch &rarr; safe-mode + cache deleted;
- * {@code http://} rejected as non-HTTPS; redirect followed) are present below as {@link Disabled}
- * "pending W4" tests so they document the target without failing today.
  */
 @Tag("integration")
 class MappingsIntegrityTest {
@@ -52,8 +54,10 @@ class MappingsIntegrityTest {
     private static final String OBF_VERSION = "1.21.4";
     private static final Set<String> KEEP = Set.of("net.minecraft.client.Foo");
 
-    /** A minimal valid ProGuard mapping body whose bytes match no real client.txt SHA-1. */
+    /** A minimal valid ProGuard mapping body (31 bytes) with a known SHA-1. */
     private static final String FAKE_CLIENT_TXT = "net.minecraft.client.Foo -> a:\n";
+    private static final long FAKE_SIZE = 31;
+    private static final String FAKE_SHA1 = "e64e8576596bd421a79678dcd93b4ac324f473da";
 
     private HttpServer server;
     private final AtomicInteger mappingsRequests = new AtomicInteger(0);
@@ -102,41 +106,122 @@ class MappingsIntegrityTest {
         return versionDir.resolve("client.txt");
     }
 
-    // --- characterization of today's download behavior --------------------
+    /** The names of any leftover sibling temp parts the atomic write should have cleaned up. */
+    private static List<String> tempParts(Path dir) throws IOException {
+        try (Stream<Path> entries = Files.list(dir)) {
+            return entries.map(p -> p.getFileName().toString())
+                    .filter(name -> name.endsWith(".part"))
+                    .toList();
+        }
+    }
+
+    // --- download mechanics (via the package-private seam, loopback client) -----
 
     @Test
-    void downloadsAndCachesClientTxtWithoutShaVerification(@TempDir Path gameDir) throws IOException {
+    void verifiedDownloadIsWrittenAtomicallyOntoTheCachePath(@TempDir Path versionDir)
+            throws IOException, InterruptedException {
+        Files.createDirectories(versionDir);
         serveClientTxt(FAKE_CLIENT_TXT);
-        writeVersionJsonPointingAtServer(gameDir);
+        Path cached = versionDir.resolve("client.txt");
 
-        MappingProvider.Loaded loaded = MappingProvider.load(gameDir, OBF_VERSION, KEEP);
+        MappingProvider.download(MappingProvider.downloadClient(),
+                new Manifest(mappingsUrl(), FAKE_SHA1, FAKE_SIZE), cached);
 
-        assertEquals(1, mappingsRequests.get(), "the missing client.txt triggers exactly one download");
-        assertInstanceOf(MappingSource.Obfuscated.class, loaded.source(),
-                "a 200 download yields an OBFUSCATED source (no digest gate today)");
-        assertTrue(loaded.usable(), "the downloaded obfuscated source is usable");
-        assertEquals("a", loaded.table().obfClass("net.minecraft.client.Foo"),
-                "the downloaded table parses and resolves the mapped class");
+        assertEquals(1, mappingsRequests.get(), "exactly one download");
+        assertTrue(Files.isRegularFile(cached), "the verified bytes land on client.txt");
+        assertEquals(FAKE_CLIENT_TXT, Files.readString(cached, StandardCharsets.UTF_8),
+                "the served bytes are written verbatim");
+        assertEquals(List.of(), tempParts(versionDir),
+                "the atomic move leaves no sibling .part temp behind");
     }
 
     @Test
-    void writesTheBytesStraightOntoTheFinalCachePathNonAtomically(@TempDir Path gameDir)
+    void aNon200ResponseFailsTheDownloadAndWritesNothing(@TempDir Path versionDir) throws IOException {
+        server.createContext("/client.txt", exchange -> {
+            mappingsRequests.incrementAndGet();
+            exchange.sendResponseHeaders(500, -1);
+            exchange.close();
+        });
+        Path cached = versionDir.resolve("client.txt");
+
+        assertThrows(IOException.class, () -> MappingProvider.download(MappingProvider.downloadClient(),
+                new Manifest(mappingsUrl(), FAKE_SHA1, FAKE_SIZE), cached));
+
+        assertFalse(Files.isRegularFile(cached), "a non-200 download leaves no cached client.txt");
+        assertEquals(List.of(), tempParts(versionDir), "the failed download leaves no sibling .part temp");
+    }
+
+    @Test
+    void shaMismatchFailsTheDownloadAndDeletesTheTempLeavingNoCache(@TempDir Path versionDir)
             throws IOException {
+        serveClientTxt(FAKE_CLIENT_TXT); // body whose real SHA-1 will not match the declared sha1
+        Path cached = versionDir.resolve("client.txt");
+        Manifest badSha = new Manifest(mappingsUrl(),
+                "0000000000000000000000000000000000000000", FAKE_SIZE);
+
+        IOException failure = assertThrows(IOException.class,
+                () -> MappingProvider.download(MappingProvider.downloadClient(), badSha, cached));
+
+        assertTrue(failure.getMessage().contains("SHA-1"), "the failure is the SHA-1 mismatch");
+        assertFalse(Files.isRegularFile(cached), "a SHA-1 mismatch must leave no cached client.txt");
+        assertEquals(List.of(), tempParts(versionDir),
+                "a SHA-1 mismatch must delete the sibling temp (no poisoned cache)");
+    }
+
+    @Test
+    void sizeMismatchFailsTheDownloadBeforeHashing(@TempDir Path versionDir) throws IOException {
         serveClientTxt(FAKE_CLIENT_TXT);
-        Path cached = writeVersionJsonPointingAtServer(gameDir);
+        Path cached = versionDir.resolve("client.txt");
+        Manifest wrongSize = new Manifest(mappingsUrl(), FAKE_SHA1, FAKE_SIZE + 1);
 
-        MappingProvider.load(gameDir, OBF_VERSION, KEEP);
+        IOException failure = assertThrows(IOException.class,
+                () -> MappingProvider.download(MappingProvider.downloadClient(), wrongSize, cached));
 
-        assertTrue(Files.isRegularFile(cached),
-                "the download lands directly on versions/<v>/client.txt (ofFile target)");
+        assertTrue(failure.getMessage().contains("size"), "the failure is the size mismatch");
+        assertFalse(Files.isRegularFile(cached), "a size mismatch must leave no cached client.txt");
+        assertEquals(List.of(), tempParts(versionDir), "a size mismatch must delete the sibling temp");
+    }
+
+    @Test
+    void redirectIsFollowed(@TempDir Path versionDir) throws IOException, InterruptedException {
+        int port = server.getAddress().getPort();
+        server.createContext("/redirect", exchange -> {
+            exchange.getResponseHeaders().add("Location", "http://127.0.0.1:" + port + "/client.txt");
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
+        serveClientTxt(FAKE_CLIENT_TXT);
+        Path cached = versionDir.resolve("client.txt");
+        Manifest viaRedirect = new Manifest("http://127.0.0.1:" + port + "/redirect", FAKE_SHA1, FAKE_SIZE);
+
+        // The production client uses Redirect.NORMAL, so a 3xx is followed (not aborted).
+        MappingProvider.download(MappingProvider.downloadClient(), viaRedirect, cached);
+
+        assertTrue(Files.isRegularFile(cached), "the redirected download is followed and cached");
         assertEquals(FAKE_CLIENT_TXT, Files.readString(cached, StandardCharsets.UTF_8),
-                "the served bytes are written verbatim to the cache path (no atomic temp+move today)");
+                "the redirected body is written verbatim");
+    }
+
+    // --- HTTPS-only + identity bypass (end-to-end through the public load) -------
+
+    @Test
+    void httpMappingsUrlIsRejectedBeforeAnyRequest(@TempDir Path gameDir) throws IOException {
+        serveClientTxt(FAKE_CLIENT_TXT);
+        Path cached = writeVersionJsonPointingAtServer(gameDir); // mappingsUrl() is http://
+
+        MappingProvider.Loaded loaded = MappingProvider.load(gameDir, OBF_VERSION, KEEP);
+
+        assertInstanceOf(MappingSource.DownloadFailed.class, loaded.source(),
+                "an http:// mappings url -> DOWNLOAD_FAILED (HTTPS-only)");
+        assertFalse(loaded.usable(), "an http:// mappings url must be rejected");
+        assertEquals(0, mappingsRequests.get(), "no plaintext request is even attempted");
+        assertFalse(Files.isRegularFile(cached), "a rejected url leaves no cached client.txt");
     }
 
     @Test
     void identityRuntimeBypassNeverTouchesTheNetwork(@TempDir Path gameDir) throws IOException {
         // A calendar (>= 26.1) version with no metadata must short-circuit to IdentityRuntime
-        // WITHOUT any download — the 26.x deobfuscated bypass the W4 split must preserve.
+        // WITHOUT any download — the 26.x deobfuscated bypass W4-T10 must preserve.
         Files.createDirectories(gameDir.resolve("versions").resolve("26.1.2"));
 
         MappingProvider.Loaded loaded = MappingProvider.load(gameDir, "26.1.2", KEEP);
@@ -148,85 +233,5 @@ class MappingsIntegrityTest {
         assertEquals("net.minecraft.client.Foo",
                 loaded.table().obfClass("net.minecraft.client.Foo"),
                 "identity resolves every name to itself (no obfuscation table)");
-    }
-
-    @Test
-    void downloadFailureFromNon200IsSafeModeNotIdentity(@TempDir Path gameDir) throws IOException {
-        // Characterize the existing non-200 handling: the obfuscated era drops to safe-mode
-        // (DownloadFailed), never identity, and leaves no cached client.txt behind.
-        server.createContext("/client.txt", exchange -> {
-            mappingsRequests.incrementAndGet();
-            exchange.sendResponseHeaders(500, -1);
-            exchange.close();
-        });
-        Path cached = writeVersionJsonPointingAtServer(gameDir);
-
-        MappingProvider.Loaded loaded = MappingProvider.load(gameDir, OBF_VERSION, KEEP);
-
-        assertInstanceOf(MappingSource.DownloadFailed.class, loaded.source(),
-                "a non-200 mappings response -> DOWNLOAD_FAILED");
-        assertFalse(loaded.usable(), "a failed download is not usable (safe-mode)");
-        assertNull(loaded.table(), "no table when the download failed");
-        assertFalse(Files.isRegularFile(cached), "a non-200 download leaves no cached client.txt");
-    }
-
-    // --- target assertions the W4 integrity fix must satisfy (pending) ----
-
-    @Test
-    @Disabled("pending W4-T10: download must verify downloads.client_mappings.sha1 and drop to "
-            + "safe-mode (DownloadFailed) + delete the cache on a mismatch")
-    void shaMismatchDropsToSafeModeAndDeletesTheCache(@TempDir Path gameDir) throws IOException {
-        serveClientTxt(FAKE_CLIENT_TXT); // body whose SHA-1 will not match the declared sha1
-        Path versionDir = gameDir.resolve("versions").resolve(OBF_VERSION);
-        Files.createDirectories(versionDir);
-        String json = "{\"downloads\":{\"client_mappings\":{\"url\":\"" + mappingsUrl()
-                + "\",\"sha1\":\"0000000000000000000000000000000000000000\",\"size\":31}}}";
-        Files.writeString(versionDir.resolve(OBF_VERSION + ".json"), json, StandardCharsets.UTF_8);
-        Path cached = versionDir.resolve("client.txt");
-
-        MappingProvider.Loaded loaded = MappingProvider.load(gameDir, OBF_VERSION, KEEP);
-
-        assertInstanceOf(MappingSource.DownloadFailed.class, loaded.source(),
-                "a SHA-1 mismatch must yield DOWNLOAD_FAILED");
-        assertFalse(loaded.usable(), "a SHA-1 mismatch is not usable");
-        assertFalse(Files.isRegularFile(cached), "a SHA-1 mismatch must delete the cached file");
-    }
-
-    @Test
-    @Disabled("pending W4-T10: download must enforce HTTPS-only and reject an http:// "
-            + "client_mappings url")
-    void httpMappingsUrlIsRejected(@TempDir Path gameDir) throws IOException {
-        serveClientTxt(FAKE_CLIENT_TXT);
-        Path cached = writeVersionJsonPointingAtServer(gameDir); // mappingsUrl() is http://
-
-        MappingProvider.Loaded loaded = MappingProvider.load(gameDir, OBF_VERSION, KEEP);
-
-        assertFalse(loaded.usable(), "an http:// mappings url must be rejected (HTTPS-only)");
-        assertEquals(0, mappingsRequests.get(), "no plaintext request is even attempted");
-        assertFalse(Files.isRegularFile(cached), "a rejected url leaves no cached client.txt");
-    }
-
-    @Test
-    @Disabled("pending W4-T10: download must follow a 3xx redirect (followRedirects(NORMAL))")
-    void redirectIsFollowed(@TempDir Path gameDir) throws IOException {
-        int port = server.getAddress().getPort();
-        server.createContext("/redirect", exchange -> {
-            exchange.getResponseHeaders().add("Location",
-                    "http://127.0.0.1:" + port + "/client.txt");
-            exchange.sendResponseHeaders(302, -1);
-            exchange.close();
-        });
-        serveClientTxt(FAKE_CLIENT_TXT);
-        Path versionDir = gameDir.resolve("versions").resolve(OBF_VERSION);
-        Files.createDirectories(versionDir);
-        String json = "{\"downloads\":{\"client_mappings\":{\"url\":\"http://127.0.0.1:" + port
-                + "/redirect\"}}}";
-        Files.writeString(versionDir.resolve(OBF_VERSION + ".json"), json, StandardCharsets.UTF_8);
-
-        MappingProvider.Loaded loaded = MappingProvider.load(gameDir, OBF_VERSION, KEEP);
-
-        assertInstanceOf(MappingSource.Obfuscated.class, loaded.source(),
-                "a redirected download must be followed and succeed");
-        assertTrue(loaded.usable(), "the redirected download is usable");
     }
 }

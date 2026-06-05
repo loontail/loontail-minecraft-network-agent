@@ -13,7 +13,12 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -105,9 +110,14 @@ public final class MappingProvider {
                     ? new MappingSource.IdentityRuntime(version)
                     : new MappingSource.MissingMetadata(version + ".json has no client_mappings");
         }
+        if (!isHttps(manifest.url())) {
+            // The mappings drive every reflective bind and ASM hook: never fetch the trust root
+            // over cleartext. Reject before any request is even attempted.
+            return new MappingSource.DownloadFailed("non-https mappings url rejected: " + manifest.url());
+        }
         try {
             AgentLog.VERSION.info("Downloading Minecraft mappings for " + version + "...");
-            download(manifest, cached);
+            download(downloadClient(), manifest, cached);
         } catch (Exception ex) {
             return new MappingSource.DownloadFailed(ex.toString());
         }
@@ -116,8 +126,16 @@ public final class MappingProvider {
                 : new MappingSource.DownloadFailed("download produced no file");
     }
 
-    /** The {@code downloads.client_mappings} entry from the version JSON. */
-    private record Manifest(String url) {
+    private static boolean isHttps(String url) {
+        return url != null && url.toLowerCase(Locale.ROOT).startsWith("https://");
+    }
+
+    /**
+     * The {@code downloads.client_mappings} entry from the version JSON. {@code sha1} and
+     * {@code size} are the integrity controls Mojang's manifest always carries; either may be
+     * {@code null}/{@code -1} on a malformed manifest, in which case that check is skipped.
+     */
+    record Manifest(String url, String sha1, long size) {
     }
 
     private static Manifest readManifest(Path versionJson) throws IOException {
@@ -134,21 +152,73 @@ public final class MappingProvider {
         if (!mappings.has("url")) {
             return null;
         }
-        return new Manifest(mappings.get("url").getAsString());
+        String sha1 = mappings.has("sha1") ? mappings.get("sha1").getAsString() : null;
+        long size = mappings.has("size") ? mappings.get("size").getAsLong() : -1L;
+        return new Manifest(mappings.get("url").getAsString(), sha1, size);
     }
 
-    private static void download(Manifest manifest, Path target) throws IOException, InterruptedException {
-        HttpClient client = HttpClient.newBuilder()
+    /**
+     * The {@link HttpClient} the mappings download uses. {@link HttpClient.Redirect#NORMAL}
+     * follows a CDN 3xx but refuses an HTTPS&rarr;HTTP downgrade, so a redirect cannot drop the
+     * trust root onto cleartext.
+     */
+    static HttpClient downloadClient() {
+        return HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(15))
+                .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
-        HttpRequest request = HttpRequest.newBuilder(URI.create(manifest.url()))
-                .timeout(Duration.ofSeconds(60))
-                .build();
+    }
+
+    /**
+     * Download the mappings to a sibling temp file, verify the HTTP status, byte count, and
+     * SHA-1 against the manifest, then atomically move the verified file onto {@code target}.
+     * The temp file is deleted on any failure (status, size, or digest mismatch), so a partial
+     * or tampered download can never poison the cache: {@code target} is only ever written by a
+     * single atomic move of an already-verified file.
+     */
+    static void download(HttpClient client, Manifest manifest, Path target)
+            throws IOException, InterruptedException {
         Files.createDirectories(target.getParent());
-        HttpResponse<Path> response = client.send(request, HttpResponse.BodyHandlers.ofFile(target));
-        if (response.statusCode() != 200) {
-            Files.deleteIfExists(target);
-            throw new IOException("mappings download failed with HTTP " + response.statusCode());
+        Path tmp = Files.createTempFile(target.getParent(), "client", ".txt.part");
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(manifest.url()))
+                    .timeout(Duration.ofSeconds(60))
+                    .build();
+            HttpResponse<Path> response = client.send(request, HttpResponse.BodyHandlers.ofFile(tmp));
+            if (response.statusCode() != 200) {
+                throw new IOException("mappings download failed with HTTP " + response.statusCode());
+            }
+            verify(tmp, manifest);
+            Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException | InterruptedException | RuntimeException failure) {
+            Files.deleteIfExists(tmp);
+            throw failure;
+        }
+    }
+
+    private static void verify(Path file, Manifest manifest) throws IOException {
+        long actualSize = Files.size(file);
+        if (manifest.size() >= 0 && actualSize != manifest.size()) {
+            throw new IOException("mappings size mismatch: expected " + manifest.size()
+                    + " but got " + actualSize);
+        }
+        if (manifest.sha1() != null) {
+            String actualSha1 = sha1(file);
+            if (!actualSha1.equalsIgnoreCase(manifest.sha1())) {
+                throw new IOException("mappings SHA-1 mismatch: expected " + manifest.sha1()
+                        + " but got " + actualSha1);
+            }
+        }
+    }
+
+    private static String sha1(Path file) throws IOException {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-1");
+            digest.update(Files.readAllBytes(file));
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException impossible) {
+            // why: SHA-1 is a guaranteed MessageDigest algorithm on every JDK.
+            throw new IOException("SHA-1 unavailable", impossible);
         }
     }
 }
