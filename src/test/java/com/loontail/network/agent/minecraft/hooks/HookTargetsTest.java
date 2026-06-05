@@ -17,8 +17,18 @@ import java.util.Map;
  * target map against the real {@link TestEnv#BASELINE} mappings: the expected classes
  * are instrumented, every injected descriptor is well-formed, and the return type
  * matches the {@link HookKind} (input guards return {@code Z}, render/tick {@code V}).
+ *
+ * <p>Pins the RENDER_OVERLAY target to the actual instrumented method, {@code render}
+ * (NOT {@code renderBackground}; {@code extractRenderState} on the 26.x profile),
+ * resolved on BOTH {@code Screen} and {@code TitleScreen} — the override's obfuscated
+ * name comes from the base {@code Screen} member table, so both carry the same name.
  */
 public final class HookTargetsTest {
+
+    private static final String SCREEN = "net.minecraft.client.gui.screens.Screen";
+    private static final String TITLE_SCREEN = "net.minecraft.client.gui.screens.TitleScreen";
+    private static final String GUI_GRAPHICS = "net.minecraft.client.gui.GuiGraphics";
+    private static final String RENDER_SIGNATURE = "render(" + GUI_GRAPHICS + ",int,int,float)";
 
     public static void run() {
         Path gameDir = TestEnv.gameDir();
@@ -35,8 +45,8 @@ public final class HookTargetsTest {
         Map<String, List<ScreenTransformer.Hook>> targets = Hooks.targets(mappings, profile.hooks());
         Assert.isTrue(!targets.isEmpty(), "targets resolved");
 
-        String screen = internal(mappings, "net.minecraft.client.gui.screens.Screen");
-        String titleScreen = internal(mappings, "net.minecraft.client.gui.screens.TitleScreen");
+        String screen = internal(mappings, SCREEN);
+        String titleScreen = internal(mappings, TITLE_SCREEN);
         String minecraft = internal(mappings, "net.minecraft.client.Minecraft");
         Assert.isTrue(targets.containsKey(screen), "Screen is instrumented");
         Assert.isTrue(targets.containsKey(titleScreen), "TitleScreen is instrumented");
@@ -63,9 +73,35 @@ public final class HookTargetsTest {
                 .anyMatch(hook -> hook.kind() == HookKind.CLIENT_TICK);
         Assert.isTrue(tickHook, "Minecraft carries the CLIENT_TICK hook");
 
-        boolean renderHook = targets.getOrDefault(screen, List.of()).stream()
-                .anyMatch(hook -> hook.kind() == HookKind.RENDER_OVERLAY);
-        Assert.isTrue(renderHook, "Screen carries the RENDER_OVERLAY hook");
+        // The instrumented render method is `render` (NOT `renderBackground`;
+        // `extractRenderState` on the 26.x profile). Its obfuscated name is declared on the
+        // base Screen table, and TitleScreen's override is hooked under that same name.
+        String renderObf = mappings.obfMethod(SCREEN, RENDER_SIGNATURE);
+        Assert.isTrue(renderObf != null && !renderObf.isEmpty(),
+                "Screen.render resolves to an obfuscated name");
+        String renderDescriptor = "(L" + internal(mappings, GUI_GRAPHICS) + ";IIF)V";
+
+        assertRenderOverlayHook(targets, screen, renderObf, renderDescriptor, "Screen");
+        assertRenderOverlayHook(targets, titleScreen, renderObf, renderDescriptor, "TitleScreen");
+    }
+
+    /**
+     * Assert the class carries exactly one RENDER_OVERLAY hook and that it targets the
+     * resolved obfuscated {@code render} name + descriptor (so a future change can't silently
+     * retarget the overlay onto a different method or drop the Screen/TitleScreen pairing).
+     */
+    private static void assertRenderOverlayHook(Map<String, List<ScreenTransformer.Hook>> targets,
+                                                String internalClass, String expectedRenderObf,
+                                                String expectedDescriptor, String label) {
+        List<ScreenTransformer.Hook> renderHooks = targets.getOrDefault(internalClass, List.of()).stream()
+                .filter(hook -> hook.kind() == HookKind.RENDER_OVERLAY)
+                .toList();
+        Assert.equals(1, renderHooks.size(), label + " carries exactly one RENDER_OVERLAY hook");
+        ScreenTransformer.Hook renderHook = renderHooks.get(0);
+        Assert.equals(expectedRenderObf, renderHook.name(),
+                label + " RENDER_OVERLAY targets the obfuscated render() name");
+        Assert.equals(expectedDescriptor, renderHook.descriptor(),
+                label + " RENDER_OVERLAY descriptor is render(GuiGraphics,int,int,float)V");
     }
 
     private static String internal(Mappings mappings, String mojClass) {
