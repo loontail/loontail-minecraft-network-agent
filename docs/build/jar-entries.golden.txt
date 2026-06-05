@@ -17,6 +17,7 @@ com/loontail/network/agent/LoontailNetworkAgent$Setup.class
 com/loontail/network/agent/LoontailNetworkAgent.class
 com/loontail/network/agent/minecraft/
 com/loontail/network/agent/minecraft/hooks/
+com/loontail/network/agent/minecraft/hooks/HookDispatcher.class
 com/loontail/network/agent/minecraft/hooks/Hooks$1.class
 com/loontail/network/agent/minecraft/hooks/Hooks.class
 com/loontail/network/agent/minecraft/hooks/LoontailHooks.class
