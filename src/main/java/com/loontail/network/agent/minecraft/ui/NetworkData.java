@@ -15,10 +15,11 @@ import static com.loontail.network.agent.minecraft.ui.UiText.orEmpty;
 /**
  * The UI's data model: the friend/request/invite lists, the search results and the
  * pending-action sets. Loads are async — every completion only mutates a volatile
- * field and signals {@code onChange} (mark-dirty); the render thread reads these
- * fields and rebuilds widgets on the next frame, so no network I/O ever touches the
- * render thread. Fields are package-private so the views and controller read them
- * directly.
+ * field; the render thread reads these fields and rebuilds widgets on the next frame,
+ * so no network I/O ever touches the render thread. The list/flag fields are
+ * package-readable so the views and controller read them directly (lock-free); the
+ * {@code query} + {@code searchResults} writes go through synchronized methods so the
+ * optimistic "request sent" flip can't be lost to a concurrent result-set replacement.
  */
 final class NetworkData {
 
@@ -36,13 +37,7 @@ final class NetworkData {
     final Set<UUID> pendingInviteIds = ConcurrentHashMap.newKeySet();
     final Set<UUID> pendingJoinWorlds = ConcurrentHashMap.newKeySet();
 
-    private final Runnable onChange;
-
-    NetworkData(Runnable onChange) {
-        this.onChange = onChange;
-    }
-
-    /** Kick off async refreshes of every list (results land via mark-dirty). */
+    /** Kick off async refreshes of every list (each completion publishes to a volatile field). */
     void load(AgentRuntime network) {
         if (network == null) {
             return;
@@ -66,13 +61,39 @@ final class NetworkData {
             } else {
                 offline = true;
             }
-            onChange.run();
         });
     }
 
     int inboxCount() {
         return orEmpty(friendRequests).size() + orEmpty(joinRequests).size()
                 + orEmpty(invites).size() + orEmpty(approvals).size();
+    }
+
+    /** Append a typed character to the live query (atomic read-modify-write). */
+    synchronized void appendQueryChar(char codePoint) {
+        query = (query == null ? "" : query) + codePoint;
+    }
+
+    /** Drop the last character of the query, if any (atomic read-modify-write). */
+    synchronized void backspaceQuery() {
+        if (query != null && !query.isEmpty()) {
+            query = query.substring(0, query.length() - 1);
+        }
+    }
+
+    /**
+     * Publish a fresh result set. Synchronized on the same monitor as
+     * {@link #markOutgoingRequest} so a result-set replacement and an optimistic
+     * "request sent" flip serialize — the optimistic update can never be lost to a
+     * concurrent assignment from an HTTP completion thread (audit xcut-concurrency#61).
+     */
+    synchronized void setSearchResults(List<Dtos.SearchResultDto> results) {
+        searchResults = results;
+    }
+
+    /** Drop the current results (the query is too short to search). */
+    synchronized void clearSearchResults() {
+        searchResults = null;
     }
 
     /**

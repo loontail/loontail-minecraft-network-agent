@@ -95,7 +95,12 @@ interface Surface {
         text(text, centerX - textWidth(text) / 2, y, color);
     }
 
-    /** Truncate with an ellipsis so the result fits within {@code maxWidth} pixels. */
+    /**
+     * Truncate with an ellipsis so the result fits within {@code maxWidth} pixels.
+     * Width is accumulated per appended char in a single forward pass — Minecraft's font
+     * advances are additive, so this is output-identical to measuring the whole prefix
+     * each step but drops the O(n²) per-char String rebuild (audit mc-ui-overlay#52).
+     */
     default String ellipsize(String text, int maxWidth) throws Exception {
         if (text == null) {
             return "";
@@ -105,11 +110,14 @@ interface Surface {
         }
         int limit = maxWidth - textWidth(ELLIPSIS);
         StringBuilder out = new StringBuilder();
+        int width = 0;
         for (int i = 0; i < text.length(); i++) {
-            if (textWidth(out.toString() + text.charAt(i)) > limit) {
+            int charWidth = textWidth(String.valueOf(text.charAt(i)));
+            if (width + charWidth > limit) {
                 break;
             }
             out.append(text.charAt(i));
+            width += charWidth;
         }
         return out + ELLIPSIS;
     }

@@ -58,8 +58,7 @@ public final class NetworkOverlay implements NetworkUi {
 
     public NetworkOverlay(McClient bridge) {
         this.bridge = bridge;
-        this.data = new NetworkData(() -> {
-        });
+        this.data = new NetworkData();
         this.toasts = new Toasts(bridge);
         this.icons = new Icons(bridge);
         this.entryBar = new EntryBar(this, icons);
@@ -284,7 +283,7 @@ public final class NetworkOverlay implements NetworkUi {
         }
         if (searchFocused && modal == ModalKind.FRIENDS) {
             if (keyCode == 259 && data.query != null && !data.query.isEmpty()) { // backspace
-                data.query = data.query.substring(0, data.query.length() - 1);
+                data.backspaceQuery();
                 search();
                 return true;
             }
@@ -303,7 +302,7 @@ public final class NetworkOverlay implements NetworkUi {
         }
         if (modal == ModalKind.FRIENDS && codePoint >= ' ' && (data.query == null
                 || data.query.length() < 32)) {
-            data.query = (data.query == null ? "" : data.query) + codePoint;
+            data.appendQueryChar(codePoint);
             search();
             return true;
         }
@@ -420,11 +419,11 @@ public final class NetworkOverlay implements NetworkUi {
         AgentRuntime network = network();
         String query = UiText.trimmedQuery(data.query);
         if (network == null || query.length() < 2) {
-            data.searchResults = null;
+            data.clearSearchResults();
             return;
         }
         network.api().searchUsers(query).whenComplete((results, error) ->
-                data.searchResults = error == null ? results : List.of());
+                data.setSearchResults(error == null ? results : List.of()));
     }
 
     void runAndReload(java.util.concurrent.CompletableFuture<?> future) {

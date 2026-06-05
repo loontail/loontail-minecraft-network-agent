@@ -12,8 +12,9 @@ import java.util.function.ToIntFunction;
  * primitives are implemented; the panels/bevels/clipped-and-centred text and the ellipsize
  * exercised through {@link Surface}'s default methods all funnel down into these records.
  *
- * <p>{@code textWidth} also counts how many times it was called, so a single-pass measurement
- * algorithm (the incremental ellipsize) can be distinguished from an O(n²) rebuild.
+ * <p>{@code textWidth} also records how many times it was called and the total length of text
+ * it measured, so a single-pass measurement algorithm (the incremental ellipsize, which measures
+ * one char per step) is distinguishable from the O(n²) rebuild (which re-measures a growing prefix).
  */
 final class FakeSurface implements Surface {
 
@@ -26,6 +27,7 @@ final class FakeSurface implements Surface {
     private final ToIntFunction<String> font;
     final List<Op> ops = new ArrayList<>();
     int textWidthCalls;
+    int textWidthCharsMeasured;
 
     /** A surface of {@code w×h} measuring every char as {@code charWidth} pixels. */
     FakeSurface(int width, int height, int charWidth) {
@@ -59,6 +61,9 @@ final class FakeSurface implements Surface {
     @Override
     public int textWidth(String text) {
         textWidthCalls++;
+        if (text != null) {
+            textWidthCharsMeasured += text.length();
+        }
         return font.applyAsInt(text);
     }
 

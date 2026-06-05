@@ -66,14 +66,16 @@ final class FriendsModal implements OverlayModal {
             return rows;
         }
         NetworkData data = host.data();
+        // Compute the per-render-pass facts ONCE; passing them down keeps the per-result
+        // search rows from re-walking the integrated server (audit mc-ui-overlay#51).
+        UUID inviteWorld = inviteWorld(host, network);
+        Set<String> members = host.worldPlayerNames();
         if (trimmedQuery(data.query).length() >= 2 && data.searchResults != null) {
             for (Dtos.SearchResultDto result : data.searchResults) {
-                rows.add(searchRow(host, network, result));
+                rows.add(searchRow(host, network, result, inviteWorld, members));
             }
             return rows;
         }
-        UUID inviteWorld = inviteWorld(host, network);
-        Set<String> members = host.worldPlayerNames();
         for (Dtos.FriendPresenceDto friend : orEmpty(data.friends)) {
             rows.add(friendRow(host, network, friend, inviteWorld, members));
         }
@@ -114,11 +116,11 @@ final class FriendsModal implements OverlayModal {
     }
 
     private RowList.Row searchRow(NetworkOverlay host, AgentRuntime network,
-                                  Dtos.SearchResultDto result) {
+                                  Dtos.SearchResultDto result, UUID inviteWorld, Set<String> members) {
         if (result.isFriend()) {
             Dtos.FriendPresenceDto friend = findFriend(host, result.id());
             if (friend != null) {
-                return friendRow(host, network, friend, inviteWorld(host, network), host.worldPlayerNames());
+                return friendRow(host, network, friend, inviteWorld, members);
             }
         }
         RowList.Row row = RowList.Row.of(result.username(), parseUuid(result.minecraftUuid()));
