@@ -25,6 +25,7 @@ import com.loontail.network.agent.minecraft.version.VersionProfilesTest;
 import com.loontail.network.agent.test.SkipException;
 import com.loontail.network.core.NetworkConfigTest;
 import com.loontail.network.core.model.NetworkStatusWireTest;
+import com.loontail.network.core.presence.PresenceEpochRaceTest;
 import com.loontail.network.core.presence.PresenceServiceStateTest;
 import com.loontail.network.core.relay.RelayManagerCleanupTest;
 import com.loontail.network.core.signaling.SignalingClientTest;
@@ -64,6 +65,7 @@ final class CustomSuiteBridge {
                 dynamicTest("SignalingClient", skippable(SignalingClientTest::run)),
                 dynamicTest("SignalingHandshakeAuth", skippable(SignalingHandshakeAuthTest::run)),
                 dynamicTest("PresenceServiceState", skippable(PresenceServiceStateTest::run)),
+                dynamicTest("PresenceEpochRace", skippable(PresenceEpochRaceTest::run)),
                 dynamicTest("RelayManagerCleanup", skippable(RelayManagerCleanupTest::run)),
                 dynamicTest("LaunchSessionSecurity", skippable(LaunchSessionSecurityTest::run)),
                 dynamicTest("LaunchSessionParse", skippable(LaunchSessionParseTest::run)),

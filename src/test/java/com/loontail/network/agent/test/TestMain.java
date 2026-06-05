@@ -22,6 +22,7 @@ import com.loontail.network.agent.minecraft.version.VersionMatrixTest;
 import com.loontail.network.agent.minecraft.version.VersionProfilesTest;
 import com.loontail.network.core.NetworkConfigTest;
 import com.loontail.network.core.model.NetworkStatusWireTest;
+import com.loontail.network.core.presence.PresenceEpochRaceTest;
 import com.loontail.network.core.presence.PresenceServiceStateTest;
 import com.loontail.network.core.relay.RelayManagerCleanupTest;
 import com.loontail.network.core.signaling.SignalingClientTest;
@@ -65,6 +66,7 @@ public final class TestMain {
                 new Case("SignalingClient", SignalingClientTest::run),
                 new Case("SignalingHandshakeAuth", SignalingHandshakeAuthTest::run),
                 new Case("PresenceServiceState", PresenceServiceStateTest::run),
+                new Case("PresenceEpochRace", PresenceEpochRaceTest::run),
                 new Case("RelayManagerCleanup", RelayManagerCleanupTest::run),
                 new Case("LaunchSessionSecurity", LaunchSessionSecurityTest::run),
                 new Case("LaunchSessionParse", LaunchSessionParseTest::run),

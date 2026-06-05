@@ -12,6 +12,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Owns presence: a periodic heartbeat and the host's world-session lifecycle.
@@ -24,6 +26,15 @@ public class PresenceService {
      *  always created (or healed via upsert) with the intended capacity. */
     private static final int MAX_PLAYERS_PER_WORLD = 5;
 
+    /**
+     * The whole host-world state as one immutable record published atomically. {@code id}/
+     * {@code world} non-null means hosting; {@code lanPort}/{@code joinable} toggle
+     * independently (a fresh service is not hosting but can still be flagged joinable).
+     */
+    private record HostWorld(UUID id, Dtos.WorldSessionDto world, int lanPort, boolean joinable) {
+        static final HostWorld NONE = new HostWorld(null, null, -1, false);
+    }
+
     private final NetworkApi api;
     private final NetworkSessionManager session;
     private final Log log;
@@ -31,10 +42,15 @@ public class PresenceService {
 
     private final AtomicBoolean started = new AtomicBoolean(false);
     private volatile ScheduledFuture<?> heartbeat;
-    private volatile UUID currentWorldSessionId;
-    private volatile Dtos.WorldSessionDto currentWorld;
-    private volatile int lanPort = -1;
-    private volatile boolean joinable;
+
+    // why: the four host-world fields formed one logical state machine mutated from three
+    // threads with only per-field visibility — the openWorld success callback (HttpClient
+    // thread) could resurrect state a concurrent closeWorld (tick thread) had cleared
+    // (audit core-session#12). One AtomicReference + a monotonic epoch fixes it: openWorld
+    // captures the epoch before the async create and applies its result only if the epoch
+    // still matches; closeWorld bumps the epoch and clears (ADR-0009).
+    private final AtomicReference<HostWorld> hostWorld = new AtomicReference<>(HostWorld.NONE);
+    private final AtomicLong epoch = new AtomicLong();
 
     public PresenceService(NetworkApi api, NetworkSessionManager session, Log log,
                            ScheduledExecutorService scheduler) {
@@ -82,12 +98,15 @@ public class PresenceService {
      * @param lanPort  the LAN port the integrated server is listening on
      */
     public CompletableFuture<UUID> openWorld(boolean joinable, int lanPort) {
-        this.lanPort = lanPort;
-        this.joinable = joinable;
+        long opened = epoch.get();
         NetworkStatus status = statusFor(joinable);
         return api.createWorldSession(MAX_PLAYERS_PER_WORLD).thenCompose(world -> {
-            currentWorldSessionId = world.id();
-            currentWorld = world;
+            // Apply only if no closeWorld bumped the epoch since this open was issued;
+            // otherwise the concurrent close won and this stale callback must no-op.
+            hostWorld.updateAndGet(current ->
+                    epoch.get() == opened
+                            ? new HostWorld(world.id(), world, lanPort, joinable)
+                            : current);
             return api.setStatus(status, world.id()).thenApply(ignored -> world.id());
         });
     }
@@ -97,57 +116,57 @@ public class PresenceService {
      * No-op when not hosting. Updates the cached session on success.
      */
     public CompletableFuture<Dtos.WorldSessionDto> updateWorldSettings(Integer maxPlayers, String invitePolicy) {
-        UUID worldId = currentWorldSessionId;
-        if (worldId == null || !session.isAuthenticated()) {
-            return CompletableFuture.completedFuture(currentWorld);
+        HostWorld current = hostWorld.get();
+        if (current.id() == null || !session.isAuthenticated()) {
+            return CompletableFuture.completedFuture(current.world());
         }
-        return api.updateWorldSession(worldId, maxPlayers, null, invitePolicy)
+        return api.updateWorldSession(current.id(), maxPlayers, null, invitePolicy)
                 .thenApply(world -> {
-                    currentWorld = world;
+                    hostWorld.updateAndGet(state -> current.id().equals(state.id())
+                            ? new HostWorld(state.id(), world, state.lanPort(), state.joinable())
+                            : state);
                     return world;
                 });
     }
 
     public Dtos.WorldSessionDto currentWorld() {
-        return currentWorld;
+        return hostWorld.get().world();
     }
 
     /** Toggle the open world between joinable and approval-only. */
     public void setJoinable(boolean joinable) {
-        this.joinable = joinable;
-        UUID worldId = currentWorldSessionId;
-        if (worldId == null || !session.isAuthenticated()) {
+        HostWorld current = hostWorld.updateAndGet(state ->
+                new HostWorld(state.id(), state.world(), state.lanPort(), joinable));
+        if (current.id() == null || !session.isAuthenticated()) {
             return;
         }
-        api.setStatus(statusFor(joinable), worldId).exceptionally(logFailure("setStatus world"));
+        api.setStatus(statusFor(joinable), current.id()).exceptionally(logFailure("setStatus world"));
     }
 
     /** Close the host's world session and return to online. */
     public void closeWorld() {
-        UUID worldId = currentWorldSessionId;
-        currentWorldSessionId = null;
-        currentWorld = null;
-        lanPort = -1;
-        joinable = false;
-        if (worldId != null && session.isAuthenticated()) {
-            api.closeWorldSession(worldId).exceptionally(logFailure("closeWorldSession"));
+        // Bump the epoch first so an open success callback still in flight no-ops.
+        epoch.incrementAndGet();
+        HostWorld previous = hostWorld.getAndSet(HostWorld.NONE);
+        if (previous.id() != null && session.isAuthenticated()) {
+            api.closeWorldSession(previous.id()).exceptionally(logFailure("closeWorldSession"));
         }
     }
 
     public UUID currentWorldSessionId() {
-        return currentWorldSessionId;
+        return hostWorld.get().id();
     }
 
     public boolean isHostingWorld() {
-        return currentWorldSessionId != null;
+        return hostWorld.get().id() != null;
     }
 
     public boolean isJoinable() {
-        return joinable;
+        return hostWorld.get().joinable();
     }
 
     public int lanPort() {
-        return lanPort;
+        return hostWorld.get().lanPort();
     }
 
     private static NetworkStatus statusFor(boolean joinable) {
