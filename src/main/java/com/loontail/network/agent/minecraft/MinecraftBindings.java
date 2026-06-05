@@ -30,6 +30,16 @@ public final class MinecraftBindings {
         this.readyGroups = EnumSet.copyOf(readyGroups);
     }
 
+    /**
+     * Test-only factory that builds bindings from prebuilt handles and a ready-group
+     * set, bypassing reflective resolution. The map and set are copied so the result
+     * is immutable: mutating either input afterwards does not affect the bindings.
+     * Production binds via {@link MemberResolver#resolve} only.
+     */
+    static MinecraftBindings of(Map<MemberRef, Object> handles, EnumSet<FeatureGroup> readyGroups) {
+        return new MinecraftBindings(handles, readyGroups);
+    }
+
     /** Whether the version provides {@code capability} (its binding group resolved). */
     public boolean supports(Capability capability) {
         return readyGroups.contains(capability.requiredGroup());

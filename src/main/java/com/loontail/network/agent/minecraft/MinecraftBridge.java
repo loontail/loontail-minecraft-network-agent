@@ -40,6 +40,19 @@ public final class MinecraftBridge {
         this.mappings = mappings;
     }
 
+    /**
+     * Test-only seam: build a bridge over prebuilt {@code bindings} as if {@link #tryInit}
+     * had already resolved them, so the soft-degrade contract can be driven without a live
+     * Minecraft class loader. Production always binds via {@link #tryInit}; {@code profile}
+     * and {@code mappings} are unused on this path.
+     */
+    MinecraftBridge(MinecraftBindings bindings) {
+        this.profile = null;
+        this.mappings = null;
+        this.bindings = bindings;
+        this.ready = true;
+    }
+
     /** Resolve all bindings once, using Minecraft's own class loader. */
     public synchronized boolean tryInit(ClassLoader minecraftLoader) {
         if (ready) {
