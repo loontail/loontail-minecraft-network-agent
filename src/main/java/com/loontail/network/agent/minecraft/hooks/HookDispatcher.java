@@ -24,6 +24,9 @@ final class HookDispatcher {
     // Render nesting state (render thread only): a screen may render another via
     // super.render(); we capture (this, gfx) at the OUTERMOST entry and draw at the
     // outermost exit, so the overlay lands on top of everything exactly once.
+    // why: no leaked-depth clamp here — the transformer pairs onRenderEnter/onRenderExit
+    // via a catch-all, so every increment has a matching decrement on both the return and
+    // the throw path and the depth can never leak.
     private int renderDepth;
     private Object renderScreen;
     private Object renderGraphics;
@@ -47,9 +50,6 @@ final class HookDispatcher {
     }
 
     void onRenderEnter(Object screen, Object guiGraphics, int mouseX, int mouseY) {
-        if (renderDepth < 0 || renderDepth > 64) {
-            renderDepth = 0; // recover from a leaked nesting (e.g. a mid-render throw)
-        }
         if (renderDepth == 0) {
             renderScreen = screen;
             renderGraphics = guiGraphics;

@@ -24,9 +24,13 @@ import org.objectweb.asm.Opcodes;
  * <p>Two injection shapes are used, both safe under {@code COMPUTE_MAXS} (no class
  * hierarchy loading, which would be unsafe mid-transform):
  * <ul>
- *   <li><b>void calls</b> — {@link HookKind#CLIENT_TICK} at entry,
- *       {@link HookKind#RENDER_OVERLAY} before each {@code RETURN} — load only the
- *       provably-live locals and call a {@code void} hook.</li>
+ *   <li><b>void calls</b> — {@link HookKind#CLIENT_TICK} at entry; for
+ *       {@link HookKind#RENDER_OVERLAY}, {@code onRenderEnter} at entry and
+ *       {@code onRenderExit} before each {@code RETURN} AND from a catch-all handler
+ *       wrapping the body, so the exit runs even when {@code render()} exits by throwing
+ *       (the handler frame is hand-emitted with empty locals, the verifier-safe shape
+ *       under {@code COMPUTE_MAXS}). They load only the provably-live locals and call a
+ *       {@code void} hook.</li>
  *   <li><b>consume guards</b> — the input kinds call a {@code boolean} hook at entry
  *       and, if it returns {@code true}, {@code return true} immediately. The single
  *       branch target is the method's initial frame, emitted as an explicit
@@ -93,6 +97,12 @@ public final class ScreenTransformer implements ClassFileTransformer {
         private final HookKind kind;
         private final String descriptor;
 
+        // RENDER_OVERLAY only: the protected region [start, end) over the original body and
+        // its catch-all handler, so onRenderExit runs whether render() returns or throws.
+        private Label renderTryStart;
+        private Label renderTryEnd;
+        private Label renderHandler;
+
         HookInjector(MethodVisitor next, HookKind kind, String descriptor) {
             super(Opcodes.ASM9, next);
             this.kind = kind;
@@ -124,6 +134,16 @@ public final class ScreenTransformer implements ClassFileTransformer {
                     super.visitVarInsn(Opcodes.ILOAD, 3); // mouseY
                     super.visitMethodInsn(Opcodes.INVOKESTATIC, HOOKS, "onRenderEnter",
                             "(Ljava/lang/Object;Ljava/lang/Object;II)V", false);
+                    // Open a catch-all over the original body so onRenderExit runs even when
+                    // render() exits by THROWING (the normal path still calls it before each
+                    // RETURN, in visitInsn). Registered last → lowest priority, so the game's
+                    // own handlers still win for their own exceptions; closed + emitted at the
+                    // method tail in visitMaxs.
+                    renderTryStart = new Label();
+                    renderTryEnd = new Label();
+                    renderHandler = new Label();
+                    super.visitTryCatchBlock(renderTryStart, renderTryEnd, renderHandler, null);
+                    super.visitLabel(renderTryStart);
                 }
                 case MOUSE_CLICK -> {
                     if (eventShape()) { // mouseClicked(MouseButtonEvent, boolean)
@@ -181,6 +201,28 @@ public final class ScreenTransformer implements ClassFileTransformer {
                 super.visitMethodInsn(Opcodes.INVOKESTATIC, HOOKS, "onRenderExit", "()V", false);
             }
             super.visitInsn(opcode);
+        }
+
+        @Override
+        public void visitMaxs(int maxStack, int maxLocals) {
+            if (kind == HookKind.RENDER_OVERLAY && renderHandler != null) {
+                // Close the protected region (just past the last original instruction) and
+                // emit the catch-all: call onRenderExit, then rethrow the in-flight throwable.
+                super.visitLabel(renderTryEnd);
+                super.visitLabel(renderHandler);
+                // The handler runs under COMPUTE_MAXS, which does NOT compute stackmap frames,
+                // so we emit one by hand. We declare ZERO locals (numLocal=0): the handler reads
+                // no local, only the operand stack, so an empty-locals frame is assignable from
+                // the body's state at EVERY throw point regardless of how the obfuscated render()
+                // reuses its local slots — the verifier-safe choice (a typed-locals frame could
+                // mismatch a reused slot and VerifyError at class load). The stack holds the
+                // single thrown Throwable.
+                super.visitFrame(Opcodes.F_FULL, 0, null, 1,
+                        new Object[] {"java/lang/Throwable"});
+                super.visitMethodInsn(Opcodes.INVOKESTATIC, HOOKS, "onRenderExit", "()V", false);
+                super.visitInsn(Opcodes.ATHROW);
+            }
+            super.visitMaxs(maxStack, maxLocals);
         }
 
         private void loadThis() {

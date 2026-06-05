@@ -112,32 +112,6 @@ class HookDispatcherTest {
     }
 
     @Test
-    void enterRecoversFromALeakedNesting() throws Exception {
-        HookDispatcher d = new HookDispatcher(null);
-        field("renderDepth").setInt(d, 65); // simulate a leaked depth (e.g. a prior mid-render throw)
-        Object freshScreen = new Object();
-        Object freshGfx = new Object();
-
-        d.onRenderEnter(freshScreen, freshGfx, 8, 8);
-
-        assertEquals(1, depth(d), "a leaked (>64) depth is clamped to 0, then this entry becomes outermost");
-        assertSame(freshScreen, screen(d), "the recovered top-level frame recaptures");
-        assertSame(freshGfx, graphics(d), "the recovered top-level frame recaptures graphics");
-    }
-
-    @Test
-    void enterRecoversFromANegativeDepth() throws Exception {
-        HookDispatcher d = new HookDispatcher(null);
-        field("renderDepth").setInt(d, -3);
-        Object freshScreen = new Object();
-
-        d.onRenderEnter(freshScreen, new Object(), 0, 0);
-
-        assertEquals(1, depth(d), "a negative depth is clamped to 0, then this entry becomes outermost");
-        assertSame(freshScreen, screen(d), "the recovered top-level frame recaptures");
-    }
-
-    @Test
     void exitWithNoOverlayIsANoOpAndDoesNotThrow() throws Exception {
         HookDispatcher d = new HookDispatcher(null);
         d.onRenderEnter(new Object(), new Object(), 0, 0);
