@@ -3,8 +3,8 @@ package com.loontail.network.agent;
 import com.loontail.network.agent.minecraft.MinecraftBridge;
 import com.loontail.network.agent.minecraft.ui.NetworkUi;
 import com.loontail.network.agent.minecraft.version.Capability;
+import com.loontail.network.core.BackgroundExecutor;
 import com.loontail.network.core.LoontailNetwork;
-import com.loontail.network.core.MainThreadExecutor;
 import com.loontail.network.core.NetworkConfig;
 import com.loontail.network.core.api.Dtos;
 import com.loontail.network.core.signaling.SignalingClient;
@@ -39,7 +39,7 @@ public final class AgentClient {
     private final NetworkUi ui;
     private final MinecraftBridge bridge;
     private final SignalingClient signaling;
-    private final MainThreadExecutor background;
+    private final BackgroundExecutor background;
 
     private volatile boolean running;
     private volatile boolean bootstrapped;
@@ -55,7 +55,7 @@ public final class AgentClient {
     private int tickFailureStreak; // render-thread-confined (onClientTick only)
     private int joinGraceTicks; // render-thread-confined (onClientTick only)
 
-    public AgentClient(AgentSettings settings, MainThreadExecutor background, NetworkUi ui,
+    public AgentClient(AgentSettings settings, BackgroundExecutor background, NetworkUi ui,
                        MinecraftBridge bridge) {
         this.settings = settings;
         this.config = settings.networkConfig();

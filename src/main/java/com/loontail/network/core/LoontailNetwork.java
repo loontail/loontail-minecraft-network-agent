@@ -25,7 +25,7 @@ public final class LoontailNetwork {
     private static volatile LoontailNetwork instance;
 
     private final NetworkConfig config;
-    private final MainThreadExecutor mainThread;
+    private final BackgroundExecutor background;
     private final HttpClient httpClient;
     private final ScheduledExecutorService scheduler;
     private final NetworkSessionManager session;
@@ -34,10 +34,10 @@ public final class LoontailNetwork {
     private final RelayManager relay;
     private final JoinService join;
 
-    private LoontailNetwork(NetworkConfig config, MainThreadExecutor mainThread,
+    private LoontailNetwork(NetworkConfig config, BackgroundExecutor background,
                             Log presenceLog, Log relayLog) {
         this.config = config;
-        this.mainThread = mainThread;
+        this.background = background;
         // The single shared HTTP client (one NIO selector + executor) and the single shared
         // scheduler are owned here at the composition root and injected into every service that
         // needs them, so no service builds its own (ADR-0008).
@@ -58,9 +58,9 @@ public final class LoontailNetwork {
     }
 
     /** Build (or rebuild) the singleton for the given configuration. */
-    public static LoontailNetwork init(NetworkConfig config, MainThreadExecutor mainThread,
+    public static LoontailNetwork init(NetworkConfig config, BackgroundExecutor background,
                                        Log presenceLog, Log relayLog) {
-        LoontailNetwork created = new LoontailNetwork(config, mainThread, presenceLog, relayLog);
+        LoontailNetwork created = new LoontailNetwork(config, background, presenceLog, relayLog);
         instance = created;
         return created;
     }
@@ -91,8 +91,8 @@ public final class LoontailNetwork {
         return config;
     }
 
-    public MainThreadExecutor mainThread() {
-        return mainThread;
+    public BackgroundExecutor background() {
+        return background;
     }
 
     public NetworkSessionManager session() {

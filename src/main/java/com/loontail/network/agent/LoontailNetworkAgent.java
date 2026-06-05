@@ -12,7 +12,7 @@ import com.loontail.network.agent.minecraft.version.VersionProfile;
 import com.loontail.network.agent.minecraft.version.VersionProfiles;
 import com.loontail.network.agent.minecraft.ui.NetworkUi;
 import com.loontail.network.agent.minecraft.ui.NoopNetworkUi;
-import com.loontail.network.core.MainThreadExecutor;
+import com.loontail.network.core.BackgroundExecutor;
 import com.loontail.network.core.NetworkConfig;
 
 import java.lang.instrument.Instrumentation;
@@ -141,7 +141,7 @@ public final class LoontailNetworkAgent {
         try {
             NetworkConfig config = settings.networkConfig();
             AgentLog.AGENT.info("Service URL: " + config.httpBaseUrl());
-            MainThreadExecutor background = backgroundExecutor();
+            BackgroundExecutor background = backgroundExecutor();
             AgentClient client = new AgentClient(settings, background, setup.ui(), setup.bridge());
             client.start();
             AgentLog.AGENT.info("Loontail Minecraft Network agent ready");
@@ -150,7 +150,7 @@ public final class LoontailNetworkAgent {
         }
     }
 
-    private static MainThreadExecutor backgroundExecutor() {
+    private static BackgroundExecutor backgroundExecutor() {
         var executor = Executors.newSingleThreadExecutor(runnable -> {
             Thread thread = new Thread(runnable, "loontail-core");
             thread.setDaemon(true);

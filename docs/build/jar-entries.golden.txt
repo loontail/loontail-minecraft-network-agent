@@ -370,10 +370,10 @@ com/loontail/network/core/api/NetworkApiClient$3.class
 com/loontail/network/core/api/NetworkApiClient$4.class
 com/loontail/network/core/api/NetworkApiClient$5.class
 com/loontail/network/core/api/NetworkApiClient.class
+com/loontail/network/core/BackgroundExecutor.class
 com/loontail/network/core/join/
 com/loontail/network/core/join/JoinService.class
 com/loontail/network/core/LoontailNetwork.class
-com/loontail/network/core/MainThreadExecutor.class
 com/loontail/network/core/model/
 com/loontail/network/core/model/MinecraftSessionData.class
 com/loontail/network/core/model/NetworkStatus.class
