@@ -1,6 +1,7 @@
 package com.loontail.network.agent.minecraft;
 
 import com.loontail.network.agent.AgentLog;
+import com.loontail.network.agent.minecraft.ops.AvatarOps;
 import com.loontail.network.agent.minecraft.ops.DrawOps;
 import com.loontail.network.agent.minecraft.ops.InputOps;
 import com.loontail.network.agent.minecraft.ops.SoundOps;
@@ -11,9 +12,7 @@ import com.loontail.network.agent.minecraft.version.VersionProfile;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Reflective facade over Minecraft's obfuscated client classes. The rest of the
@@ -50,10 +49,11 @@ public final class MinecraftBridge implements McClient {
      * is coordinated here in the aggregator.
      */
     private record Ready(MinecraftBindings bindings, DrawOps drawOps, InputOps inputOps,
-                         SoundOps soundOps) implements BridgeState {
+                         SoundOps soundOps, AvatarOps avatarOps) implements BridgeState {
 
         Ready(MinecraftBindings bindings) {
-            this(bindings, new DrawOps(bindings), new InputOps(bindings), new SoundOps(bindings));
+            this(bindings, new DrawOps(bindings), new InputOps(bindings), new SoundOps(bindings),
+                    new AvatarOps(bindings));
         }
     }
 
@@ -147,6 +147,13 @@ public final class MinecraftBridge implements McClient {
     private SoundOps soundOps() {
         if (state instanceof Ready ready) {
             return ready.soundOps();
+        }
+        throw new IllegalStateException("Minecraft UI bridge is not ready");
+    }
+
+    private AvatarOps avatarOps() {
+        if (state instanceof Ready ready) {
+            return ready.avatarOps();
         }
         throw new IllegalStateException("Minecraft UI bridge is not ready");
     }
@@ -376,66 +383,12 @@ public final class MinecraftBridge implements McClient {
 
     // --- Avatars (skin faces) ----------------------------------------------
 
-    /** Per-key cached skin suppliers for the 1.21.9+ async lookup (see {@link #resolveSkin}). */
-    private final Map<Object, Object> skinSuppliers = new ConcurrentHashMap<>();
-    private static final Object SELF_SKIN_KEY = new Object();
-
-    /** Draw a player's skin face. No-op (silent) if avatars are unavailable. */
     public void drawFace(Object guiGraphics, UUID uuid, String name, int x, int y, int size) {
-        if (!supports(Capability.AVATARS) || uuid == null) {
-            return;
-        }
-        try {
-            Object gameProfile = bindings().constructor(MemberRef.GAME_PROFILE_CTOR)
-                    .newInstance(uuid, name == null ? "" : name);
-            drawSkinFace(guiGraphics, gameProfile, uuid, x, y, size);
-        } catch (Throwable failure) {
-            AgentLog.RUNTIME.debug("drawFace failed: " + failure);
-        }
+        avatarOps().drawFace(guiGraphics, uuid, name, x, y, size);
     }
 
-    /** Draw the local player's own skin face. */
     public void drawSelfFace(Object guiGraphics, int x, int y, int size) {
-        if (!supports(Capability.AVATARS)) {
-            return;
-        }
-        try {
-            Object gameProfile = bindings().method(MemberRef.MINECRAFT_GAME_PROFILE).invoke(minecraft());
-            drawSkinFace(guiGraphics, gameProfile, SELF_SKIN_KEY, x, y, size);
-        } catch (Throwable failure) {
-            AgentLog.RUNTIME.debug("drawSelfFace failed: " + failure);
-        }
-    }
-
-    private void drawSkinFace(Object guiGraphics, Object gameProfile, Object cacheKey, int x, int y, int size)
-            throws Exception {
-        Object skin = resolveSkin(gameProfile, cacheKey);
-        if (skin != null) {
-            bindings().method(MemberRef.FACE_DRAW).invoke(null, guiGraphics, skin, x, y, size);
-        }
-    }
-
-    /**
-     * The {@code PlayerSkin} for {@code gameProfile}. Pre-1.21.9 this is the synchronous
-     * {@code SkinManager.getInsecureSkin}. From 1.21.9 that was removed and skin loading is
-     * async: {@code createLookup} returns a {@code Supplier<PlayerSkin>} that yields a default
-     * skin until the real one loads, so it never blocks and never returns null. The supplier is
-     * cached per key so the lookup is kicked off once, not every frame.
-     */
-    private Object resolveSkin(Object gameProfile, Object cacheKey) throws Exception {
-        Object skinManager = bindings().method(MemberRef.MINECRAFT_SKIN_MANAGER).invoke(minecraft());
-        if (!bindings().has(MemberRef.SKIN_CREATE_LOOKUP)) {
-            return bindings().method(MemberRef.SKIN_GET_INSECURE).invoke(skinManager, gameProfile);
-        }
-        Object supplier = skinSuppliers.get(cacheKey);
-        if (supplier == null) {
-            supplier = bindings().method(MemberRef.SKIN_CREATE_LOOKUP).invoke(skinManager, gameProfile, false);
-            if (supplier == null) {
-                return null;
-            }
-            skinSuppliers.put(cacheKey, supplier);
-        }
-        return ((java.util.function.Supplier<?>) supplier).get();
+        avatarOps().drawSelfFace(guiGraphics, x, y, size);
     }
 
     // --- Integrated server / auto open-to-LAN ------------------------------
