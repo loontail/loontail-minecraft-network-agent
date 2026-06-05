@@ -2,6 +2,8 @@ package com.loontail.network.agent.minecraft;
 
 import com.loontail.network.agent.AgentLog;
 import com.loontail.network.agent.minecraft.ops.DrawOps;
+import com.loontail.network.agent.minecraft.ops.InputOps;
+import com.loontail.network.agent.minecraft.ops.SoundOps;
 import com.loontail.network.agent.minecraft.version.Capability;
 import com.loontail.network.agent.minecraft.version.MemberRef;
 import com.loontail.network.agent.minecraft.version.VersionProfile;
@@ -47,10 +49,11 @@ public final class MinecraftBridge implements McClient {
      * {@link McClient} call to the owning adapter; the one cross-group method {@link #requestLeaveWithSave()}
      * is coordinated here in the aggregator.
      */
-    private record Ready(MinecraftBindings bindings, DrawOps drawOps) implements BridgeState {
+    private record Ready(MinecraftBindings bindings, DrawOps drawOps, InputOps inputOps,
+                         SoundOps soundOps) implements BridgeState {
 
         Ready(MinecraftBindings bindings) {
-            this(bindings, new DrawOps(bindings));
+            this(bindings, new DrawOps(bindings), new InputOps(bindings), new SoundOps(bindings));
         }
     }
 
@@ -134,6 +137,20 @@ public final class MinecraftBridge implements McClient {
         throw new IllegalStateException("Minecraft UI bridge is not ready");
     }
 
+    private InputOps inputOps() {
+        if (state instanceof Ready ready) {
+            return ready.inputOps();
+        }
+        throw new IllegalStateException("Minecraft UI bridge is not ready");
+    }
+
+    private SoundOps soundOps() {
+        if (state instanceof Ready ready) {
+            return ready.soundOps();
+        }
+        throw new IllegalStateException("Minecraft UI bridge is not ready");
+    }
+
     private String capabilityReport() {
         StringBuilder report = new StringBuilder();
         for (Capability capability : Capability.values()) {
@@ -180,34 +197,28 @@ public final class MinecraftBridge implements McClient {
 
     // --- Input events (1.21.9+ unified event-object model) -----------------
 
-    /** Whether the version's input-event accessors resolved (the 1.21.9+ records). */
     public boolean supportsInputEvents() {
-        return supports(Capability.OVERLAY_INPUT);
+        return inputOps().supportsInputEvents();
     }
 
-    /** Key code out of a {@code KeyEvent}. */
     public int keyEventCode(Object keyEvent) throws Exception {
-        return (int) bindings().method(MemberRef.KEY_EVENT_KEY).invoke(keyEvent);
+        return inputOps().keyEventCode(keyEvent);
     }
 
-    /** Cursor X out of a {@code MouseButtonEvent}. */
     public double mouseEventX(Object mouseEvent) throws Exception {
-        return (double) bindings().field(MemberRef.MOUSE_EVENT_X).get(mouseEvent);
+        return inputOps().mouseEventX(mouseEvent);
     }
 
-    /** Cursor Y out of a {@code MouseButtonEvent}. */
     public double mouseEventY(Object mouseEvent) throws Exception {
-        return (double) bindings().field(MemberRef.MOUSE_EVENT_Y).get(mouseEvent);
+        return inputOps().mouseEventY(mouseEvent);
     }
 
-    /** Mouse-button index out of a {@code MouseButtonEvent}. */
     public int mouseEventButton(Object mouseEvent) throws Exception {
-        return (int) bindings().method(MemberRef.MOUSE_EVENT_BUTTON).invoke(mouseEvent);
+        return inputOps().mouseEventButton(mouseEvent);
     }
 
-    /** Unicode code point out of a {@code CharacterEvent}. */
     public int charEventCodepoint(Object charEvent) throws Exception {
-        return (int) bindings().field(MemberRef.CHAR_EVENT_CODEPOINT).get(charEvent);
+        return inputOps().charEventCodepoint(charEvent);
     }
 
     // --- Drawing -----------------------------------------------------------
@@ -359,19 +370,8 @@ public final class MinecraftBridge implements McClient {
 
     // --- UI sound ----------------------------------------------------------
 
-    /** Play the vanilla UI button-click sound. Best-effort; silent if unavailable. */
     public void playClick() {
-        if (!supports(Capability.SOUND)) {
-            return;
-        }
-        try {
-            Object soundEvent = bindings().field(MemberRef.SOUND_UI_BUTTON_CLICK).get(null);
-            Object sound = bindings().method(MemberRef.SIMPLE_SOUND_FOR_UI).invoke(null, soundEvent, 1.0f);
-            Object soundManager = bindings().method(MemberRef.MINECRAFT_SOUND_MANAGER).invoke(minecraft());
-            bindings().method(MemberRef.SOUND_MANAGER_PLAY).invoke(soundManager, sound);
-        } catch (Throwable failure) {
-            AgentLog.RUNTIME.debug("playClick failed: " + failure);
-        }
+        soundOps().playClick();
     }
 
     // --- Avatars (skin faces) ----------------------------------------------
