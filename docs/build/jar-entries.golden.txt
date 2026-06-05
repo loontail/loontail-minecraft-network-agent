@@ -46,6 +46,14 @@ com/loontail/network/agent/minecraft/MinecraftBridge$Failed.class
 com/loontail/network/agent/minecraft/MinecraftBridge$Ready.class
 com/loontail/network/agent/minecraft/MinecraftBridge$Unbound.class
 com/loontail/network/agent/minecraft/MinecraftBridge.class
+com/loontail/network/agent/minecraft/ops/
+com/loontail/network/agent/minecraft/ops/AvatarOps.class
+com/loontail/network/agent/minecraft/ops/DrawOps.class
+com/loontail/network/agent/minecraft/ops/HostOps.class
+com/loontail/network/agent/minecraft/ops/IconOps.class
+com/loontail/network/agent/minecraft/ops/InputOps.class
+com/loontail/network/agent/minecraft/ops/JoinOps.class
+com/loontail/network/agent/minecraft/ops/SoundOps.class
 com/loontail/network/agent/minecraft/ui/
 com/loontail/network/agent/minecraft/ui/ActivityModal.class
 com/loontail/network/agent/minecraft/ui/Canvas.class

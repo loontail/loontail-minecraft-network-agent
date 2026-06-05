@@ -3,14 +3,15 @@ package com.loontail.network.agent.minecraft;
 import com.loontail.network.agent.AgentLog;
 import com.loontail.network.agent.minecraft.ops.AvatarOps;
 import com.loontail.network.agent.minecraft.ops.DrawOps;
+import com.loontail.network.agent.minecraft.ops.HostOps;
 import com.loontail.network.agent.minecraft.ops.IconOps;
 import com.loontail.network.agent.minecraft.ops.InputOps;
+import com.loontail.network.agent.minecraft.ops.JoinOps;
 import com.loontail.network.agent.minecraft.ops.SoundOps;
 import com.loontail.network.agent.minecraft.version.Capability;
 import com.loontail.network.agent.minecraft.version.MemberRef;
 import com.loontail.network.agent.minecraft.version.VersionProfile;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -50,11 +51,13 @@ public final class MinecraftBridge implements McClient {
      * is coordinated here in the aggregator.
      */
     private record Ready(MinecraftBindings bindings, DrawOps drawOps, InputOps inputOps,
-                         SoundOps soundOps, AvatarOps avatarOps, IconOps iconOps) implements BridgeState {
+                         SoundOps soundOps, AvatarOps avatarOps, IconOps iconOps,
+                         HostOps hostOps, JoinOps joinOps) implements BridgeState {
 
         Ready(MinecraftBindings bindings) {
             this(bindings, new DrawOps(bindings), new InputOps(bindings), new SoundOps(bindings),
-                    new AvatarOps(bindings), new IconOps(bindings));
+                    new AvatarOps(bindings), new IconOps(bindings), new HostOps(bindings),
+                    new JoinOps(bindings));
         }
     }
 
@@ -120,48 +123,14 @@ public final class MinecraftBridge implements McClient {
     }
 
     /**
-     * The resolved bindings, once the bridge is {@link Ready}. Throws if the bridge is not ready —
-     * a programming error (callers gate on {@link #isReady()}/{@link #supports}); this replaces the
-     * latent NPE the old nullable {@code bindings} field allowed.
+     * The capability adapters, once the bridge is {@link Ready}. Throws if not ready — a programming
+     * error (callers gate on {@link #isReady()}/{@link #supports}); this replaces the latent NPE the
+     * old nullable {@code bindings} field allowed. Each {@code McClient} method below delegates one
+     * call to {@code ready().<group>Ops()}.
      */
-    private MinecraftBindings bindings() {
+    private Ready ready() {
         if (state instanceof Ready ready) {
-            return ready.bindings();
-        }
-        throw new IllegalStateException("Minecraft UI bridge is not ready");
-    }
-
-    private DrawOps drawOps() {
-        if (state instanceof Ready ready) {
-            return ready.drawOps();
-        }
-        throw new IllegalStateException("Minecraft UI bridge is not ready");
-    }
-
-    private InputOps inputOps() {
-        if (state instanceof Ready ready) {
-            return ready.inputOps();
-        }
-        throw new IllegalStateException("Minecraft UI bridge is not ready");
-    }
-
-    private SoundOps soundOps() {
-        if (state instanceof Ready ready) {
-            return ready.soundOps();
-        }
-        throw new IllegalStateException("Minecraft UI bridge is not ready");
-    }
-
-    private AvatarOps avatarOps() {
-        if (state instanceof Ready ready) {
-            return ready.avatarOps();
-        }
-        throw new IllegalStateException("Minecraft UI bridge is not ready");
-    }
-
-    private IconOps iconOps() {
-        if (state instanceof Ready ready) {
-            return ready.iconOps();
+            return ready;
         }
         throw new IllegalStateException("Minecraft UI bridge is not ready");
     }
@@ -178,329 +147,181 @@ public final class MinecraftBridge implements McClient {
         return report.toString();
     }
 
-    // --- Client + fonts ----------------------------------------------------
+    // Each method below forwards one call to the adapter that owns its FeatureGroup; the lone
+    // cross-group method (requestLeaveWithSave) is coordinated by the aggregator at the end.
 
+    // --- Client + fonts ----------------------------------------------------
     public Object minecraft() throws Exception {
-        return drawOps().minecraft();
+        return ready().drawOps().minecraft();
     }
 
     public Object currentFont() throws Exception {
-        return drawOps().currentFont();
+        return ready().drawOps().currentFont();
     }
 
     public void execute(Object minecraft, Runnable task) throws Exception {
-        drawOps().execute(minecraft, task);
+        ready().drawOps().execute(minecraft, task);
     }
 
     // --- Screen geometry + type checks -------------------------------------
-
     public int screenWidth(Object screen) throws Exception {
-        return drawOps().screenWidth(screen);
+        return ready().drawOps().screenWidth(screen);
     }
 
     public int screenHeight(Object screen) throws Exception {
-        return drawOps().screenHeight(screen);
+        return ready().drawOps().screenHeight(screen);
     }
 
     public boolean isTitleScreen(Object screen) {
-        return drawOps().isTitleScreen(screen);
+        return ready().drawOps().isTitleScreen(screen);
     }
 
     public boolean isPauseScreen(Object screen) {
-        return drawOps().isPauseScreen(screen);
+        return ready().drawOps().isPauseScreen(screen);
     }
 
     // --- Input events (1.21.9+ unified event-object model) -----------------
-
     public boolean supportsInputEvents() {
-        return inputOps().supportsInputEvents();
+        return ready().inputOps().supportsInputEvents();
     }
 
     public int keyEventCode(Object keyEvent) throws Exception {
-        return inputOps().keyEventCode(keyEvent);
+        return ready().inputOps().keyEventCode(keyEvent);
     }
 
     public double mouseEventX(Object mouseEvent) throws Exception {
-        return inputOps().mouseEventX(mouseEvent);
+        return ready().inputOps().mouseEventX(mouseEvent);
     }
 
     public double mouseEventY(Object mouseEvent) throws Exception {
-        return inputOps().mouseEventY(mouseEvent);
+        return ready().inputOps().mouseEventY(mouseEvent);
     }
 
     public int mouseEventButton(Object mouseEvent) throws Exception {
-        return inputOps().mouseEventButton(mouseEvent);
+        return ready().inputOps().mouseEventButton(mouseEvent);
     }
 
     public int charEventCodepoint(Object charEvent) throws Exception {
-        return inputOps().charEventCodepoint(charEvent);
+        return ready().inputOps().charEventCodepoint(charEvent);
     }
 
     // --- Drawing -----------------------------------------------------------
-
     public void fill(Object guiGraphics, int left, int top, int right, int bottom, int color)
             throws Exception {
-        drawOps().fill(guiGraphics, left, top, right, bottom, color);
+        ready().drawOps().fill(guiGraphics, left, top, right, bottom, color);
     }
 
     public void drawString(Object guiGraphics, Object font, String text, int x, int y, int color,
                            boolean shadow) throws Exception {
-        drawOps().drawString(guiGraphics, font, text, x, y, color, shadow);
+        ready().drawOps().drawString(guiGraphics, font, text, x, y, color, shadow);
     }
 
     public int fontWidth(Object font, String text) throws Exception {
-        return drawOps().fontWidth(font, text);
+        return ready().drawOps().fontWidth(font, text);
     }
 
     public void enableScissor(Object guiGraphics, int left, int top, int right, int bottom)
             throws Exception {
-        drawOps().enableScissor(guiGraphics, left, top, right, bottom);
+        ready().drawOps().enableScissor(guiGraphics, left, top, right, bottom);
     }
 
     public void disableScissor(Object guiGraphics) throws Exception {
-        drawOps().disableScissor(guiGraphics);
+        ready().drawOps().disableScissor(guiGraphics);
     }
 
     public void pushZ(Object guiGraphics, double z) throws Exception {
-        drawOps().pushZ(guiGraphics, z);
+        ready().drawOps().pushZ(guiGraphics, z);
     }
 
     public void popZ(Object guiGraphics) throws Exception {
-        drawOps().popZ(guiGraphics);
+        ready().drawOps().popZ(guiGraphics);
     }
 
     // --- Texture icons (rasterised PNG icons) ------------------------------
-
     public boolean supportsTextureIcons() {
-        return iconOps().supportsTextureIcons();
+        return ready().iconOps().supportsTextureIcons();
     }
 
     public Object registerIconTexture(String id, byte[] png) {
-        return iconOps().registerIconTexture(id, png);
+        return ready().iconOps().registerIconTexture(id, png);
     }
 
     public void blitIcon(Object guiGraphics, Object location, int x, int y, int size, int textureSize,
                          int color) {
-        iconOps().blitIcon(guiGraphics, location, x, y, size, textureSize, color);
+        ready().iconOps().blitIcon(guiGraphics, location, x, y, size, textureSize, color);
     }
 
     // --- Toasts ------------------------------------------------------------
-
     public void toast(Object minecraft, String title, String body) throws Exception {
-        drawOps().toast(minecraft, title, body);
+        ready().drawOps().toast(minecraft, title, body);
     }
 
     // --- UI sound ----------------------------------------------------------
-
     public void playClick() {
-        soundOps().playClick();
+        ready().soundOps().playClick();
     }
 
     // --- Avatars (skin faces) ----------------------------------------------
-
     public void drawFace(Object guiGraphics, UUID uuid, String name, int x, int y, int size) {
-        avatarOps().drawFace(guiGraphics, uuid, name, x, y, size);
+        ready().avatarOps().drawFace(guiGraphics, uuid, name, x, y, size);
     }
 
     public void drawSelfFace(Object guiGraphics, int x, int y, int size) {
-        avatarOps().drawSelfFace(guiGraphics, x, y, size);
+        ready().avatarOps().drawSelfFace(guiGraphics, x, y, size);
     }
 
     // --- Integrated server / auto open-to-LAN ------------------------------
-
-    /** The local integrated (singleplayer) server, or {@code null}. */
     public Object singleplayerServer(Object minecraft) throws Exception {
-        return bindings().method(MemberRef.MINECRAFT_SINGLEPLAYER_SERVER).invoke(minecraft);
+        return ready().hostOps().singleplayerServer(minecraft);
     }
 
-    /** Whether the integrated server has been opened to LAN. */
     public boolean serverIsPublished(Object server) throws Exception {
-        return (boolean) bindings().method(MemberRef.SERVER_IS_PUBLISHED).invoke(server);
+        return ready().hostOps().serverIsPublished(server);
     }
 
-    /** The LAN port the integrated server is published on. */
     public int serverPort(Object server) throws Exception {
-        return (int) bindings().method(MemberRef.SERVER_GET_PORT).invoke(server);
+        return ready().hostOps().serverPort(server);
     }
 
-    /** True once the client world, player and connection are all present. */
     public boolean inWorldReady(Object minecraft) throws Exception {
-        return bindings().field(MemberRef.MINECRAFT_LEVEL).get(minecraft) != null
-                && bindings().field(MemberRef.MINECRAFT_PLAYER).get(minecraft) != null
-                && bindings().method(MemberRef.MINECRAFT_CONNECTION).invoke(minecraft) != null;
+        return ready().hostOps().inWorldReady(minecraft);
     }
 
-    /** Whether the client is currently in a world (has a level loaded). */
     public boolean inWorld(Object minecraft) throws Exception {
-        return bindings().field(MemberRef.MINECRAFT_LEVEL).get(minecraft) != null;
+        return ready().hostOps().inWorld(minecraft);
     }
 
-    /** Open the world to LAN (the agent-native equivalent of clicking Open to LAN). */
     public boolean publishToLan(Object server, boolean allowCommands) throws Exception {
-        Object gameType = bindings().method(MemberRef.SERVER_DEFAULT_GAME_TYPE).invoke(server);
-        int port = (int) bindings().method(MemberRef.HTTP_AVAILABLE_PORT).invoke(null);
-        return (boolean) bindings().method(MemberRef.SERVER_PUBLISH).invoke(server, gameType, allowCommands, port);
+        return ready().hostOps().publishToLan(server, allowCommands);
     }
 
-    /**
-     * Set the integrated server's authentication mode. {@code online=true} requires
-     * authenticated sessions (production); {@code false} allows offline accounts to
-     * join (development testing).
-     */
     public void setServerOnlineMode(Object server, boolean online) throws Exception {
-        bindings().method(MemberRef.SERVER_SET_ONLINE_MODE).invoke(server, online);
+        ready().hostOps().setServerOnlineMode(server, online);
     }
 
-    /**
-     * The players currently connected to the integrated server, as
-     * {@code {name, uuid, op}} triples ({@code op} is {@code "1"} when the player is a
-     * world operator, else {@code "0"}). Best-effort and silent: returns an empty list
-     * if the world isn't hosting or the server can't be read. Snapshots the player list
-     * to avoid a concurrent modification on the server thread.
-     */
     public List<String[]> worldPlayers(Object server) {
-        List<String[]> players = new ArrayList<>();
-        if (server == null || !supports(Capability.WORLD_HOSTING)) {
-            return players;
-        }
-        try {
-            Object playerList = bindings().method(MemberRef.SERVER_PLAYER_LIST).invoke(server);
-            Object raw = bindings().method(MemberRef.PLAYER_LIST_GET_PLAYERS).invoke(playerList);
-            if (!(raw instanceof List<?> list)) {
-                return players;
-            }
-            for (Object player : new ArrayList<>(list)) {
-                Object principal = opPrincipal(player);
-                String name;
-                Object id;
-                if (bindings().has(MemberRef.PLAYER_NAME_AND_ID)) {
-                    // 1.21.9+: read off the Minecraft NameAndId record (mapped accessors). authlib's
-                    // GameProfile became a record in 26.x, so getName()/getId() no longer exist there.
-                    name = (String) bindings().method(MemberRef.NAME_AND_ID_NAME).invoke(principal);
-                    id = bindings().method(MemberRef.NAME_AND_ID_ID).invoke(principal);
-                } else {
-                    // Pre-1.21.9: the principal is the authlib GameProfile (getName/getId).
-                    name = (String) principal.getClass().getMethod("getName").invoke(principal);
-                    id = principal.getClass().getMethod("getId").invoke(principal);
-                }
-                boolean op = (boolean) bindings().method(MemberRef.PLAYER_LIST_IS_OP)
-                        .invoke(playerList, principal);
-                players.add(new String[]{name, id == null ? null : id.toString(), op ? "1" : "0"});
-            }
-        } catch (Throwable failure) {
-            AgentLog.RUNTIME.debug("worldPlayers failed: " + failure);
-        }
-        return players;
+        return ready().hostOps().worldPlayers(server);
     }
 
-    /**
-     * Whether the hosted world allows all players to use commands — the vanilla
-     * "Allow Cheats" flag (independent of per-player operator status). Best-effort:
-     * returns {@code false} if it can't be read.
-     */
     public boolean cheatsAllowed(Object server) {
-        if (server == null || !supports(Capability.WORLD_HOSTING)) {
-            return false;
-        }
-        try {
-            Object playerList = bindings().method(MemberRef.SERVER_PLAYER_LIST).invoke(server);
-            return (boolean) bindings().method(MemberRef.PLAYER_LIST_IS_ALLOW_COMMANDS).invoke(playerList);
-        } catch (Throwable failure) {
-            AgentLog.RUNTIME.debug("cheatsAllowed failed: " + failure);
-            return false;
-        }
+        return ready().hostOps().cheatsAllowed(server);
     }
 
-    /** Toggle the vanilla "Allow Cheats" flag for the hosted world (best-effort). */
     public void setCheatsAllowed(Object server, boolean allow) {
-        if (server == null || !supports(Capability.WORLD_HOSTING)) {
-            return;
-        }
-        try {
-            Object playerList = bindings().method(MemberRef.SERVER_PLAYER_LIST).invoke(server);
-            bindings().method(MemberRef.PLAYER_LIST_SET_ALLOW_COMMANDS).invoke(playerList, allow);
-        } catch (Throwable failure) {
-            AgentLog.RUNTIME.debug("setCheatsAllowed failed: " + failure);
-        }
+        ready().hostOps().setCheatsAllowed(server, allow);
     }
 
-    /** Grant or revoke operator status for a single connected player (best-effort). */
     public void setPlayerOp(Object server, String uuid, boolean op) {
-        Object player = serverPlayer(server, uuid);
-        if (player == null) {
-            return;
-        }
-        try {
-            Object playerList = bindings().method(MemberRef.SERVER_PLAYER_LIST).invoke(server);
-            bindings().method(op ? MemberRef.PLAYER_LIST_OP : MemberRef.PLAYER_LIST_DEOP)
-                    .invoke(playerList, opPrincipal(player));
-        } catch (Throwable failure) {
-            AgentLog.RUNTIME.debug("setPlayerOp failed: " + failure);
-        }
+        ready().hostOps().setPlayerOp(server, uuid, op);
     }
 
-    /**
-     * The principal {@code PlayerList.op/deop/isOp} expect for {@code player}: a {@code NameAndId}
-     * from {@code Player.nameAndId()} on 1.21.9+, or the authlib {@code GameProfile} from
-     * {@code getGameProfile()} before that. Both come from the same {@code ServerPlayer}, so the
-     * argument type always matches the version's bound op/deop/isOp signature.
-     */
-    private Object opPrincipal(Object player) throws Exception {
-        return bindings().has(MemberRef.PLAYER_NAME_AND_ID)
-                ? bindings().method(MemberRef.PLAYER_NAME_AND_ID).invoke(player)
-                : bindings().method(MemberRef.PLAYER_GAME_PROFILE).invoke(player);
-    }
-
-    /** Disconnect a single connected player from the hosted world (best-effort). */
     public void kickPlayer(Object server, String uuid, String reason) {
-        Object player = serverPlayer(server, uuid);
-        if (player == null) {
-            return;
-        }
-        try {
-            Object connection = bindings().field(MemberRef.SERVER_PLAYER_CONNECTION).get(player);
-            bindings().method(MemberRef.CONNECTION_DISCONNECT).invoke(connection, drawOps().literal(reason));
-        } catch (Throwable failure) {
-            AgentLog.RUNTIME.debug("kickPlayer failed: " + failure);
-        }
-    }
-
-    /** The connected {@code ServerPlayer} for {@code uuid}, or {@code null}. */
-    private Object serverPlayer(Object server, String uuid) {
-        if (server == null || uuid == null || !supports(Capability.WORLD_HOSTING)) {
-            return null;
-        }
-        try {
-            Object playerList = bindings().method(MemberRef.SERVER_PLAYER_LIST).invoke(server);
-            return bindings().method(MemberRef.PLAYER_LIST_GET_PLAYER).invoke(playerList, UUID.fromString(uuid));
-        } catch (Throwable failure) {
-            AgentLog.RUNTIME.debug("serverPlayer lookup failed: " + failure);
-            return null;
-        }
+        ready().hostOps().kickPlayer(server, uuid, reason);
     }
 
     // --- Auto Direct-Connect (joining a friend's world) --------------------
-
-    /**
-     * Direct-connect Minecraft to {@code address} ({@code 127.0.0.1:<port>}). Must
-     * run on the client thread; Minecraft's {@code ConnectScreen} drives the
-     * transition from wherever the player currently is.
-     */
     public void connectToServer(String address) {
-        if (!supports(Capability.AUTO_JOIN)) {
-            return;
-        }
-        try {
-            Object minecraft = minecraft();
-            Object parent = bindings().field(MemberRef.MINECRAFT_SCREEN).get(minecraft);
-            Object serverAddress = bindings().method(MemberRef.ADDRESS_PARSE).invoke(null, address);
-            Object serverData = bindings().constructor(MemberRef.SERVER_DATA_CTOR)
-                    .newInstance("Loontail Network", address, bindings().field(MemberRef.SERVER_TYPE_OTHER).get(null));
-            bindings().method(MemberRef.CONNECT_START)
-                    .invoke(null, parent, minecraft, serverAddress, serverData, false, null);
-        } catch (Throwable failure) {
-            AgentLog.RUNTIME.warn("Auto Direct-Connect to " + address + " failed", failure);
-        }
+        ready().joinOps().connectToServer(address);
     }
 
     /**
@@ -515,28 +336,33 @@ public final class MinecraftBridge implements McClient {
      * ({@code scheduleExecutables() == !isSameThread()}), so scheduling from off-thread is what makes
      * the disconnect run as the OUTERMOST render-loop frame (like the vanilla button). Running its
      * spin-wait nested inside the {@code Minecraft.tick()} hook deadlocks the teardown.
+     *
+     * <p><strong>Cross-group coordination (load-bearing):</strong> this is the one bridge method that
+     * spans two optional groups — it halts the INTEGRATED_SERVER singleplayer server (read via
+     * {@link HostOps#singleplayerServer}) before the DIRECT_CONNECT terminal disconnect
+     * ({@link JoinOps#haltAndLeaveToTitle}). Each adapter stays single-group; the aggregator owns the
+     * coordination so neither adapter reaches into the other's refs. The server read stays inside the
+     * scheduled task (on the render thread), exactly as before.
      */
     public void requestLeaveWithSave() {
-        if (!supports(Capability.AUTO_JOIN)) {
+        Ready ready = ready();
+        JoinOps joinOps = ready.joinOps();
+        if (!joinOps.supportsAutoJoin()) {
             return;
         }
+        DrawOps drawOps = ready.drawOps();
+        HostOps hostOps = ready.hostOps();
         try {
-            Object minecraft = minecraft();
-            execute(minecraft, () -> {
+            Object minecraft = drawOps.minecraft();
+            drawOps.execute(minecraft, () -> {
+                Object server;
                 try {
-                    // Halt the integrated server FIRST so it stops + saves (the trigger a bare
-                    // disconnect lacks for a LAN-published world — otherwise disconnect()'s teardown
-                    // spin-wait waits on a server that never shuts down). Then the terminal disconnect
-                    // closes the connection, waits for shutdown, nulls the level, and shows the title.
-                    Object server = bindings().method(MemberRef.MINECRAFT_SINGLEPLAYER_SERVER).invoke(minecraft);
-                    if (server != null) {
-                        bindings().method(MemberRef.MINECRAFT_SERVER_HALT).invoke(server, false);
-                    }
-                    Object title = bindings().constructor(MemberRef.TITLE_SCREEN_CTOR).newInstance();
-                    bindings().method(MemberRef.MINECRAFT_DISCONNECT_SCREEN).invoke(minecraft, title, false);
+                    server = hostOps.singleplayerServer(minecraft);
                 } catch (Throwable failure) {
                     AgentLog.RUNTIME.warn("Save-and-leave failed", failure);
+                    return;
                 }
+                joinOps.haltAndLeaveToTitle(minecraft, server);
             });
         } catch (Throwable failure) {
             AgentLog.RUNTIME.warn("Save-and-leave scheduling failed", failure);
