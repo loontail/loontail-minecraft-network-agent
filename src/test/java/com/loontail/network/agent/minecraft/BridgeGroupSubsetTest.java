@@ -133,7 +133,7 @@ class BridgeGroupSubsetTest {
                 "method splitter must recognise real bridge methods (worldPlayers not found)");
 
         Pattern deref = Pattern.compile(
-                "bindings\\.(?:method|field|constructor|type|has)\\(MemberRef\\.([A-Z_]+)\\)");
+                "bindings\\(\\)\\.(?:method|field|constructor|type|has)\\(MemberRef\\.([A-Z_]+)\\)");
 
         List<String> violations = new ArrayList<>();
         boolean sawSanctionedSpan = false;
@@ -180,8 +180,8 @@ class BridgeGroupSubsetTest {
         String source = Files.readString(bridgeSource());
         assertTrue(source.contains("supports(Capability."),
                 "bridge must gate optional capabilities through supports(Capability...)");
-        assertTrue(source.contains("bindings.has(MemberRef."),
-                "bridge must era-branch through bindings.has(MemberRef...)");
+        assertTrue(source.contains("bindings().has(MemberRef."),
+                "bridge must era-branch through bindings().has(MemberRef...)");
     }
 
     private static Map<FeatureGroup, Set<MemberRef>> groupToRefs() {

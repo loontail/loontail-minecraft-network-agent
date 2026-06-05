@@ -1,12 +1,12 @@
 package com.loontail.network.agent.minecraft.ui;
 
-import com.loontail.network.agent.minecraft.MinecraftBridge;
+import com.loontail.network.agent.minecraft.McClient;
 
 import java.util.UUID;
 
 /**
  * The overlay's drawing surface for one frame: thin wrappers over the
- * {@link MinecraftBridge} that draw rectangles, sharp panels and button boxes, text
+ * {@link McClient} that draw rectangles, sharp panels and button boxes, text
  * (with measurement and ellipsis), avatars and a scissor clip. Components draw
  * through a {@code Canvas} and never touch reflection. Methods throw on a binding
  * failure; the overlay wraps each frame so a failure disables the UI, never crashes.
@@ -15,11 +15,11 @@ final class Canvas {
 
     private static final String ELLIPSIS = "...";
 
-    private final MinecraftBridge bridge;
+    private final McClient bridge;
     private final Object guiGraphics;
     private final Object font;
 
-    Canvas(MinecraftBridge bridge, Object guiGraphics, Object font) {
+    Canvas(McClient bridge, Object guiGraphics, Object font) {
         this.bridge = bridge;
         this.guiGraphics = guiGraphics;
         this.font = font;

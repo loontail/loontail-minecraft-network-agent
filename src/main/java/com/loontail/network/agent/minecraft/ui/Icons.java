@@ -1,6 +1,6 @@
 package com.loontail.network.agent.minecraft.ui;
 
-import com.loontail.network.agent.minecraft.MinecraftBridge;
+import com.loontail.network.agent.minecraft.McClient;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -21,11 +21,11 @@ final class Icons {
     private static final int TEXTURE_SIZE = 64; // authored size of every icon PNG
     private static final String[] NAMES = {"bell", "settings", "close"};
 
-    private final MinecraftBridge bridge;
+    private final McClient bridge;
     private final Map<String, Object> locations = new HashMap<>();
     private boolean registered;
 
-    Icons(MinecraftBridge bridge) {
+    Icons(McClient bridge) {
         this.bridge = bridge;
     }
 

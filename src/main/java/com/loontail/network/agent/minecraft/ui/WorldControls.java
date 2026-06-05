@@ -1,23 +1,23 @@
 package com.loontail.network.agent.minecraft.ui;
 
 import com.loontail.network.agent.Lang;
-import com.loontail.network.agent.minecraft.MinecraftBridge;
+import com.loontail.network.agent.minecraft.McClient;
 
 import java.util.List;
 
 /**
  * The overlay's world-management controller: thin, best-effort wrappers over the
- * {@link MinecraftBridge} for the hosted local world — read the connected players,
+ * {@link McClient} for the hosted local world — read the connected players,
  * read/toggle the vanilla "allow cheats" flag, and op/de-op or kick a player. Each
  * reads the integrated server fresh; a mutation refreshes the overlay's data so the
  * UI reflects the change. Used by the {@link WorldModal}.
  */
 final class WorldControls {
 
-    private final MinecraftBridge bridge;
+    private final McClient bridge;
     private final NetworkOverlay overlay;
 
-    WorldControls(MinecraftBridge bridge, NetworkOverlay overlay) {
+    WorldControls(McClient bridge, NetworkOverlay overlay) {
         this.bridge = bridge;
         this.overlay = overlay;
     }

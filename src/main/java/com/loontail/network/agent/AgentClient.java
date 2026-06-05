@@ -1,6 +1,6 @@
 package com.loontail.network.agent;
 
-import com.loontail.network.agent.minecraft.MinecraftBridge;
+import com.loontail.network.agent.minecraft.McClient;
 import com.loontail.network.agent.minecraft.ui.NetworkUi;
 import com.loontail.network.agent.minecraft.version.Capability;
 import com.loontail.network.core.BackgroundExecutor;
@@ -37,7 +37,7 @@ public final class AgentClient {
     private final NetworkConfig config;
     private final AgentRuntime runtime;
     private final NetworkUi ui;
-    private final MinecraftBridge bridge;
+    private final McClient bridge;
     private final SignalingClient signaling;
     private final BackgroundExecutor background;
     private final LaunchContext launch;
@@ -56,7 +56,7 @@ public final class AgentClient {
     private int joinGraceTicks; // render-thread-confined (onClientTick only)
 
     public AgentClient(AgentRuntime runtime, BackgroundExecutor background, NetworkUi ui,
-                       MinecraftBridge bridge, LaunchContext launch) {
+                       McClient bridge, LaunchContext launch) {
         this.runtime = runtime;
         this.settings = runtime.settings();
         this.config = runtime.config();

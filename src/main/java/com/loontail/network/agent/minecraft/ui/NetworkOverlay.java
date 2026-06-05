@@ -4,7 +4,7 @@ import com.loontail.network.agent.AgentClient;
 import com.loontail.network.agent.AgentLog;
 import com.loontail.network.agent.AgentRuntime;
 import com.loontail.network.agent.Lang;
-import com.loontail.network.agent.minecraft.MinecraftBridge;
+import com.loontail.network.agent.minecraft.McClient;
 import com.loontail.network.core.api.Dtos;
 
 import java.util.ArrayList;
@@ -33,7 +33,7 @@ public final class NetworkOverlay implements NetworkUi {
 
     private static final double LAYER_Z = 400.0;
 
-    private final MinecraftBridge bridge;
+    private final McClient bridge;
     private final NetworkData data;
     private final Toasts toasts;
     private final Icons icons;
@@ -52,7 +52,7 @@ public final class NetworkOverlay implements NetworkUi {
     private int scroll;
     private int maxScroll;
 
-    public NetworkOverlay(MinecraftBridge bridge) {
+    public NetworkOverlay(McClient bridge) {
         this.bridge = bridge;
         this.data = new NetworkData(() -> {
         });

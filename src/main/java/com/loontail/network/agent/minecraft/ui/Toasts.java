@@ -1,7 +1,7 @@
 package com.loontail.network.agent.minecraft.ui;
 
 import com.loontail.network.agent.AgentLog;
-import com.loontail.network.agent.minecraft.MinecraftBridge;
+import com.loontail.network.agent.minecraft.McClient;
 
 import java.util.concurrent.ConcurrentLinkedQueue;
 
@@ -13,10 +13,10 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  */
 final class Toasts {
 
-    private final MinecraftBridge bridge;
+    private final McClient bridge;
     private final ConcurrentLinkedQueue<String[]> queue = new ConcurrentLinkedQueue<>();
 
-    Toasts(MinecraftBridge bridge) {
+    Toasts(McClient bridge) {
         this.bridge = bridge;
     }
 

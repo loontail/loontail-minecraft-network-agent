@@ -13,15 +13,23 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * Dependency-law gate (ADR-0006/ADR-0020): {@code net-core} must import nothing from the
- * {@code agent} package, so core stays loader-agnostic and unit-testable in isolation.
+ * {@code agent} package, so core stays loader-agnostic and unit-testable in isolation; and the
+ * UI must depend on the {@link com.loontail.network.agent.minecraft.McClient} port, never the
+ * concrete {@code MinecraftBridge} reflective facade (ADR-0017), so the overlay can be exercised
+ * against an in-memory fake.
  *
  * <p>Grep-simple by design — a line scan of the main source tree, NOT a transitive bytecode
- * analyzer. Scoped to {@code src/main/java/com/loontail/network/core}; the {@code bin/} and
- * other non-source-set build dirs are out of scope because only the source set is walked.
+ * analyzer. Scoped to {@code src/main/java/com/loontail/network/core} (+ the UI package); the
+ * {@code bin/} and other non-source-set build dirs are out of scope because only the source set
+ * is walked.
  */
 class DependencyLawTest {
 
     private static final String FORBIDDEN_IMPORT = "import com.loontail.network.agent";
+    private static final String CONCRETE_BRIDGE_IMPORT =
+            "import com.loontail.network.agent.minecraft.MinecraftBridge";
+    private static final String MC_CLIENT_IMPORT =
+            "import com.loontail.network.agent.minecraft.McClient";
 
     @Test
     void coreImportsNothingFromAgent() throws IOException {
@@ -46,5 +54,34 @@ class DependencyLawTest {
             fail("core must not import from the agent package (ADR-0006); offenders:\n"
                     + String.join("\n", offenders));
         }
+    }
+
+    @Test
+    void uiDependsOnMcClientPortNotConcreteBridge() throws IOException {
+        Path uiRoot = Path.of(System.getProperty("user.dir"),
+                "src", "main", "java", "com", "loontail", "network", "agent", "minecraft", "ui");
+        assertTrue(Files.isDirectory(uiRoot), "UI source root must exist: " + uiRoot);
+
+        List<String> offenders = new ArrayList<>();
+        boolean usesPort = false;
+        try (var stream = Files.walk(uiRoot)) {
+            for (Path file : (Iterable<Path>) stream
+                    .filter(p -> p.getFileName().toString().endsWith(".java"))::iterator) {
+                for (String line : Files.readAllLines(file)) {
+                    if (line.contains(CONCRETE_BRIDGE_IMPORT)) {
+                        offenders.add(uiRoot.relativize(file) + ": " + line.strip());
+                    }
+                    if (line.contains(MC_CLIENT_IMPORT)) {
+                        usesPort = true;
+                    }
+                }
+            }
+        }
+
+        if (!offenders.isEmpty()) {
+            fail("UI must depend on the McClient port, not the concrete MinecraftBridge (ADR-0017); "
+                    + "offenders:\n" + String.join("\n", offenders));
+        }
+        assertTrue(usesPort, "UI must import the McClient port (the overlay's only Minecraft edge)");
     }
 }

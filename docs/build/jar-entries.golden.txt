@@ -37,9 +37,14 @@ com/loontail/network/agent/minecraft/MappingSource$ParseFailed.class
 com/loontail/network/agent/minecraft/MappingSource.class
 com/loontail/network/agent/minecraft/MappingTable$ClassEntry.class
 com/loontail/network/agent/minecraft/MappingTable.class
+com/loontail/network/agent/minecraft/McClient.class
 com/loontail/network/agent/minecraft/MemberResolver$1.class
 com/loontail/network/agent/minecraft/MemberResolver.class
 com/loontail/network/agent/minecraft/MinecraftBindings.class
+com/loontail/network/agent/minecraft/MinecraftBridge$BridgeState.class
+com/loontail/network/agent/minecraft/MinecraftBridge$Failed.class
+com/loontail/network/agent/minecraft/MinecraftBridge$Ready.class
+com/loontail/network/agent/minecraft/MinecraftBridge$Unbound.class
 com/loontail/network/agent/minecraft/MinecraftBridge.class
 com/loontail/network/agent/minecraft/ui/
 com/loontail/network/agent/minecraft/ui/ActivityModal.class
