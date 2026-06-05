@@ -52,6 +52,14 @@ public final class SocketWebSocketPump implements WebSocket.Listener {
                 });
     }
 
+    // why: test seam — bridge a prebuilt (in tests, fake) WebSocket onto a socket without a live
+    // relay server, exercising the exact onOpen start path. No production caller; behavior-neutral.
+    static SocketWebSocketPump startWith(Socket socket, WebSocket webSocket) {
+        SocketWebSocketPump pump = new SocketWebSocketPump(socket);
+        pump.onOpen(webSocket);
+        return pump;
+    }
+
     @Override
     public void onOpen(WebSocket webSocket) {
         this.webSocket = webSocket;

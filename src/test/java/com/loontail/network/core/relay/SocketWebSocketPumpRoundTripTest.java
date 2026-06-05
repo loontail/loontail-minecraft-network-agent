@@ -1,0 +1,263 @@
+package com.loontail.network.core.relay;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.sun.net.httpserver.HttpServer;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Round-trip pin for {@link SocketWebSocketPump}, the relay byte-mover, before the W4-T03 teardown
+ * race fix. Drives the pump over a real loopback {@link Socket} pair plus a fake {@link java.net.http.WebSocket}
+ * via the package-private {@code startWith(...)} seam, and separately drives the real
+ * {@code start(...)} against a loopback {@link HttpServer} to pin the handshake auth header.
+ * Everything is offline and bounded by {@link org.junit.jupiter.api.Assertions#assertTimeout}.
+ *
+ * <p>Pins:
+ * <ul>
+ *   <li>socket &rarr; WebSocket: bytes written to the peer socket arrive as binary frames;</li>
+ *   <li>WebSocket &rarr; socket: an inbound binary frame is written verbatim to the socket;</li>
+ *   <li>the relay handshake carries {@code Authorization: Bearer <token>} (and not in the URL);</li>
+ *   <li>{@code close()} is idempotent: a second call aborts nothing more (abort fires exactly once).</li>
+ * </ul>
+ */
+@Tag("integration")
+class SocketWebSocketPumpRoundTripTest {
+
+    @Test
+    void socketBytesAreForwardedAsBinaryFrames() {
+        assertTimeout(Duration.ofSeconds(5), () -> {
+            try (SocketPair pair = SocketPair.open()) {
+                FakeWebSocket ws = new FakeWebSocket();
+                SocketWebSocketPump pump = SocketWebSocketPump.startWith(pair.pumpSide(), ws);
+                try {
+                    byte[] payload = "hello-over-the-relay".getBytes(StandardCharsets.UTF_8);
+                    OutputStream peerOut = pair.peerSide().getOutputStream();
+                    peerOut.write(payload);
+                    peerOut.flush();
+
+                    byte[] framed = ws.nextSentFrame(5, TimeUnit.SECONDS);
+                    assertNotNull(framed, "the pump forwards socket bytes as a binary frame");
+                    assertArrayEquals(payload, framed,
+                            "socket -> WebSocket bytes arrive verbatim on the wire");
+                } finally {
+                    pump.close();
+                }
+            }
+        });
+    }
+
+    @Test
+    void inboundBinaryFramesAreWrittenToTheSocket() {
+        assertTimeout(Duration.ofSeconds(5), () -> {
+            try (SocketPair pair = SocketPair.open()) {
+                FakeWebSocket ws = new FakeWebSocket();
+                SocketWebSocketPump pump = SocketWebSocketPump.startWith(pair.pumpSide(), ws);
+                try {
+                    byte[] payload = "down-to-minecraft".getBytes(StandardCharsets.UTF_8);
+                    pump.onBinary(ws, ByteBuffer.wrap(payload), true);
+
+                    byte[] received = readExactly(pair.peerSide().getInputStream(), payload.length);
+                    assertArrayEquals(payload, received,
+                            "WebSocket -> socket bytes are written verbatim to the socket");
+                } finally {
+                    pump.close();
+                }
+            }
+        });
+    }
+
+    @Test
+    void closeIsIdempotent() {
+        assertTimeout(Duration.ofSeconds(5), () -> {
+            try (SocketPair pair = SocketPair.open()) {
+                FakeWebSocket ws = new FakeWebSocket();
+                SocketWebSocketPump pump = SocketWebSocketPump.startWith(pair.pumpSide(), ws);
+
+                pump.close();
+                pump.close();
+                pump.close();
+
+                assertEquals(1, ws.abortCount(),
+                        "close() aborts the WebSocket exactly once however many times it is called");
+                assertTrue(pair.pumpSide().isClosed(), "close() closes the pumped socket");
+            }
+        });
+    }
+
+    @Test
+    void handshakeCarriesBearerTokenInTheAuthorizationHeader() {
+        assertTimeout(Duration.ofSeconds(5), () -> {
+            String token = "relay-pump-token-456";
+            HttpServer server =
+                    HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+            AtomicReference<String> authHeader = new AtomicReference<>();
+            AtomicReference<URI> requestUri = new AtomicReference<>();
+            CountDownLatch received = new CountDownLatch(1);
+            server.createContext("/relay/session", exchange -> {
+                authHeader.set(exchange.getRequestHeaders().getFirst("Authorization"));
+                requestUri.set(exchange.getRequestURI());
+                received.countDown();
+                exchange.sendResponseHeaders(400, -1); // refuse the upgrade; we have the header
+                exchange.close();
+            });
+            server.start();
+
+            HttpClient httpClient = HttpClient.newHttpClient();
+            Socket socket = new Socket();
+            int port = server.getAddress().getPort();
+            URI uri = URI.create("ws://127.0.0.1:" + port + "/relay/session");
+            try {
+                SocketWebSocketPump.start(httpClient, uri, token, socket);
+                assertTrue(received.await(5, TimeUnit.SECONDS),
+                        "the pump sends a WebSocket upgrade to the server");
+                assertEquals("Bearer " + token, authHeader.get(),
+                        "the relay token travels in the Authorization header");
+                assertEquals("/relay/session", requestUri.get().getPath(), "the handshake hits the relay path");
+                assertTrue(requestUri.get().getRawQuery() == null
+                                || !requestUri.get().getRawQuery().contains(token),
+                        "the token must NOT leak into the request URL");
+            } finally {
+                closeQuietly(socket);
+                server.stop(0);
+            }
+        });
+    }
+
+    private static byte[] readExactly(InputStream in, int length) throws IOException {
+        byte[] buffer = new byte[length];
+        int offset = 0;
+        while (offset < length) {
+            int read = in.read(buffer, offset, length - offset);
+            if (read < 0) {
+                throw new IOException("stream closed after " + offset + " of " + length + " bytes");
+            }
+            offset += read;
+        }
+        return buffer;
+    }
+
+    private static void closeQuietly(Socket socket) {
+        try {
+            socket.close();
+        } catch (IOException ignored) {
+            // best-effort
+        }
+    }
+
+    /** A connected loopback socket pair: one end fed to the pump, the other driven by the test. */
+    private record SocketPair(ServerSocket listener, Socket pumpSide, Socket peerSide)
+            implements AutoCloseable {
+
+        static SocketPair open() throws IOException {
+            ServerSocket listener = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+            Socket pumpSide = new Socket(InetAddress.getLoopbackAddress(), listener.getLocalPort());
+            Socket peerSide = listener.accept();
+            pumpSide.setTcpNoDelay(true);
+            peerSide.setTcpNoDelay(true);
+            return new SocketPair(listener, pumpSide, peerSide);
+        }
+
+        @Override
+        public void close() throws IOException {
+            closeQuietly(peerSide);
+            closeQuietly(pumpSide);
+            listener.close();
+        }
+    }
+
+    /**
+     * A fake {@link java.net.http.WebSocket} that records {@code sendBinary} payloads and counts
+     * {@code abort()} calls. {@code sendBinary} returns a completed future so the pump's
+     * {@code join()} on the send does not block.
+     */
+    private static final class FakeWebSocket implements java.net.http.WebSocket {
+        private final BlockingQueue<byte[]> sent = new LinkedBlockingQueue<>();
+        private final AtomicInteger aborts = new AtomicInteger(0);
+
+        byte[] nextSentFrame(long timeout, TimeUnit unit) throws InterruptedException {
+            return sent.poll(timeout, unit);
+        }
+
+        int abortCount() {
+            return aborts.get();
+        }
+
+        @Override
+        public CompletableFuture<java.net.http.WebSocket> sendText(CharSequence data, boolean last) {
+            return CompletableFuture.completedFuture(this);
+        }
+
+        @Override
+        public CompletableFuture<java.net.http.WebSocket> sendBinary(ByteBuffer data, boolean last) {
+            byte[] bytes = new byte[data.remaining()];
+            data.get(bytes);
+            sent.add(bytes);
+            return CompletableFuture.completedFuture(this);
+        }
+
+        @Override
+        public CompletableFuture<java.net.http.WebSocket> sendPing(ByteBuffer message) {
+            return CompletableFuture.completedFuture(this);
+        }
+
+        @Override
+        public CompletableFuture<java.net.http.WebSocket> sendPong(ByteBuffer message) {
+            return CompletableFuture.completedFuture(this);
+        }
+
+        @Override
+        public CompletableFuture<java.net.http.WebSocket> sendClose(int statusCode, String reason) {
+            return CompletableFuture.completedFuture(this);
+        }
+
+        @Override
+        public void request(long n) {
+        }
+
+        @Override
+        public String getSubprotocol() {
+            return "";
+        }
+
+        @Override
+        public boolean isOutputClosed() {
+            return false;
+        }
+
+        @Override
+        public boolean isInputClosed() {
+            return false;
+        }
+
+        @Override
+        public void abort() {
+            aborts.incrementAndGet();
+        }
+    }
+}
