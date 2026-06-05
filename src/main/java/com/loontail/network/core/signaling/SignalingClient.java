@@ -1,15 +1,11 @@
 package com.loontail.network.core.signaling;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonObject;
-import com.loontail.network.core.api.Dtos;
 import com.loontail.network.core.diag.Log;
 
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.time.Duration;
-import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -31,9 +27,8 @@ public class SignalingClient implements WebSocket.Listener {
     private final HttpClient httpClient;
     private final String wsBaseUrl;
     private final Supplier<String> tokenSupplier;
-    private final ServerEventListener listener;
+    private final SignalEventCodec codec;
     private final Log log;
-    private final Gson gson = new Gson();
     private final ScheduledExecutorService scheduler;
     private final StringBuilder messageBuffer = new StringBuilder();
 
@@ -46,7 +41,7 @@ public class SignalingClient implements WebSocket.Listener {
                            ServerEventListener listener, Log log) {
         this.wsBaseUrl = wsBaseUrl;
         this.tokenSupplier = tokenSupplier;
-        this.listener = listener;
+        this.codec = new SignalEventCodec(listener, log);
         this.log = log;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
@@ -121,6 +116,10 @@ public class SignalingClient implements WebSocket.Listener {
     public void onOpen(WebSocket webSocket) {
         this.webSocket = webSocket;
         reconnectDelaySeconds = RECONNECT_BASE_SECONDS;
+        // why: a partial multi-frame message left over from a mid-stream drop must not be prepended
+        // to the first message of the new connection — clear it at the connection boundary
+        // (audit core-signaling#9).
+        messageBuffer.setLength(0);
         log.info("Signaling connected");
         webSocket.request(1);
     }
@@ -138,7 +137,7 @@ public class SignalingClient implements WebSocket.Listener {
         if (last) {
             String payload = messageBuffer.toString();
             messageBuffer.setLength(0);
-            dispatch(payload);
+            codec.dispatch(payload);
         }
         webSocket.request(1);
         return null;
@@ -155,54 +154,5 @@ public class SignalingClient implements WebSocket.Listener {
     public void onError(WebSocket webSocket, Throwable error) {
         log.debug("Signaling socket error: " + error);
         scheduleReconnect();
-    }
-
-    private void dispatch(String payload) {
-        try {
-            JsonObject event = gson.fromJson(payload, JsonObject.class);
-            if (event == null || !event.has("type")) {
-                return;
-            }
-            switch (event.get("type").getAsString()) {
-                case "friendRequest" -> listener.onFriendRequest(
-                        uuid(event, "requestId"), user(event, "fromUser"));
-                case "friendRequestAccepted" -> listener.onFriendRequestAccepted(
-                        uuid(event, "requestId"), user(event, "byUser"));
-                case "joinRequest" -> listener.onJoinRequest(
-                        uuid(event, "requestId"), uuid(event, "worldSessionId"),
-                        user(event, "fromUser"));
-                case "joinRequestAccepted" -> listener.onJoinRequestAccepted(
-                        uuid(event, "requestId"),
-                        gson.fromJson(event.get("ticket"), Dtos.JoinTicketDto.class));
-                case "joinRequestDeclined" -> listener.onJoinRequestDeclined(
-                        uuid(event, "requestId"));
-                case "guestArriving" -> listener.onGuestArriving(
-                        uuid(event, "relaySessionId"), uuid(event, "worldSessionId"),
-                        user(event, "guestUser"));
-                case "worldInvite" -> listener.onWorldInvite(
-                        uuid(event, "inviteId"), uuid(event, "worldSessionId"),
-                        user(event, "inviter"), user(event, "host"));
-                case "inviteApprovalRequest" -> listener.onInviteApprovalRequest(
-                        uuid(event, "inviteId"), uuid(event, "worldSessionId"),
-                        user(event, "inviter"), user(event, "invitee"));
-                case "friendRequestDeclined" -> listener.onFriendRequestDeclined(
-                        uuid(event, "requestId"));
-                case "friendRemoved" -> listener.onFriendRemoved(uuid(event, "userId"));
-                case "presenceUpdate" -> listener.onPresenceUpdate(uuid(event, "userId"));
-                case "worldPolicyChanged" -> listener.onWorldPolicyChanged(
-                        uuid(event, "worldSessionId"), event.get("invitePolicy").getAsString());
-                default -> log.debug("unknown signaling event: " + event.get("type"));
-            }
-        } catch (RuntimeException ex) {
-            log.debug("failed to handle signaling event: " + ex);
-        }
-    }
-
-    private UUID uuid(JsonObject event, String key) {
-        return UUID.fromString(event.get(key).getAsString());
-    }
-
-    private Dtos.UserDto user(JsonObject event, String key) {
-        return gson.fromJson(event.get(key), Dtos.UserDto.class);
     }
 }

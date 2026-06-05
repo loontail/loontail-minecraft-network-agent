@@ -25,10 +25,9 @@ import org.junit.jupiter.api.Test;
  *       exactly once, with the concatenated payload routed to the right callback;</li>
  *   <li>a frame sequence that exceeds {@code MAX_MESSAGE_CHARS} is dropped without corrupting a
  *       following well-formed message;</li>
- *   <li>CHARACTERIZATION: the buffer is NOT reset on reconnect ({@code onOpen}) today, so a
- *       partial frame survives a reconnect and is prepended to the next frame. W4-T08 adds
- *       {@code messageBuffer.setLength(0)} in {@code onOpen}; when that lands, flip
- *       {@link #partialFrameSurvivesReconnectToday()}.</li>
+ *   <li>the buffer IS reset on reconnect ({@code onOpen}), so a partial frame left over from a
+ *       mid-stream drop is discarded — the tail delivered after reconnect does NOT reassemble with
+ *       it and cannot corrupt the next message (W4-T08, audit core-signaling#9).</li>
  * </ul>
  */
 class SignalingFramingTest {
@@ -84,18 +83,25 @@ class SignalingFramingTest {
     }
 
     @Test
-    void partialFrameSurvivesReconnectToday() {
+    void partialFrameIsDiscardedOnReconnectAndDoesNotCorruptTheNextMessage() {
         String json = "{\"type\":\"presenceUpdate\",\"userId\":\"" + USER + "\"}";
         int split = json.length() / 2;
         feed(json.substring(0, split), false); // partial frame buffered, not yet dispatched
 
-        client.onOpen(socket); // reconnect: TODAY this does NOT clear messageBuffer
+        client.onOpen(socket); // reconnect: W4-T08 clears messageBuffer at the connection boundary
 
-        feed(json.substring(split), true); // delivered as the "first" frame after reconnect
+        // The tail of the dropped message, delivered as the first frame after reconnect, is NOT
+        // prepended with the discarded head — on its own it is not a valid event and is dropped.
+        feed(json.substring(split), true);
+        assertEquals(0, listener.calls,
+                "the pre-reconnect partial is discarded, so the orphaned tail does not reassemble");
+
+        // A subsequent well-formed complete message must still parse cleanly (buffer not corrupted).
+        feed(json, true);
         assertEquals(1, listener.calls,
-                "TODAY: the pre-reconnect partial is retained, so the split message reassembles "
-                        + "(W4-T08 resets the buffer in onOpen, after which only the tail arrives)");
-        assertEquals(USER, listener.presenceUser, "the reassembled-across-reconnect payload routes");
+                "a complete message after the reset dispatches exactly once");
+        assertEquals(USER, listener.presenceUser,
+                "the post-reconnect message is not corrupted by the discarded partial");
     }
 
     /** Counts every callback and captures the fields the assertions check. */
