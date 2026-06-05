@@ -27,10 +27,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Characterization pin for {@link Mappings#load}'s download path, driven against a loopback
+ * Characterization pin for {@link MappingProvider#load}'s download path, driven against a loopback
  * {@link HttpServer} on {@code 127.0.0.1:0}, fully offline. A temp gameDir holds a
  * {@code versions/<v>/<v>.json} whose {@code downloads.client_mappings.url} points at the test
- * server, so {@code Mappings.load(...)} actually downloads and caches a fake {@code client.txt}.
+ * server, so {@code MappingProvider.load(...)} actually downloads and caches a fake {@code client.txt}.
  *
  * <p>This pins TODAY's behavior so the W4 integrity fix (ADR-0024 / W4-T10) is attributable:
  * <ul>
@@ -109,13 +109,13 @@ class MappingsIntegrityTest {
         serveClientTxt(FAKE_CLIENT_TXT);
         writeVersionJsonPointingAtServer(gameDir);
 
-        Mappings.Loaded loaded = Mappings.load(gameDir, OBF_VERSION, KEEP);
+        MappingProvider.Loaded loaded = MappingProvider.load(gameDir, OBF_VERSION, KEEP);
 
         assertEquals(1, mappingsRequests.get(), "the missing client.txt triggers exactly one download");
         assertInstanceOf(MappingSource.Obfuscated.class, loaded.source(),
                 "a 200 download yields an OBFUSCATED source (no digest gate today)");
         assertTrue(loaded.usable(), "the downloaded obfuscated source is usable");
-        assertEquals("a", loaded.mappings().obfClass("net.minecraft.client.Foo"),
+        assertEquals("a", loaded.table().obfClass("net.minecraft.client.Foo"),
                 "the downloaded table parses and resolves the mapped class");
     }
 
@@ -125,7 +125,7 @@ class MappingsIntegrityTest {
         serveClientTxt(FAKE_CLIENT_TXT);
         Path cached = writeVersionJsonPointingAtServer(gameDir);
 
-        Mappings.load(gameDir, OBF_VERSION, KEEP);
+        MappingProvider.load(gameDir, OBF_VERSION, KEEP);
 
         assertTrue(Files.isRegularFile(cached),
                 "the download lands directly on versions/<v>/client.txt (ofFile target)");
@@ -139,14 +139,14 @@ class MappingsIntegrityTest {
         // WITHOUT any download — the 26.x deobfuscated bypass the W4 split must preserve.
         Files.createDirectories(gameDir.resolve("versions").resolve("26.1.2"));
 
-        Mappings.Loaded loaded = Mappings.load(gameDir, "26.1.2", KEEP);
+        MappingProvider.Loaded loaded = MappingProvider.load(gameDir, "26.1.2", KEEP);
 
         assertEquals(0, mappingsRequests.get(), "the identity (26.x) path performs no download");
         assertInstanceOf(MappingSource.IdentityRuntime.class, loaded.source(),
                 "26.1.2 without metadata -> IDENTITY_RUNTIME");
         assertTrue(loaded.usable(), "identity runtime is usable");
         assertEquals("net.minecraft.client.Foo",
-                loaded.mappings().obfClass("net.minecraft.client.Foo"),
+                loaded.table().obfClass("net.minecraft.client.Foo"),
                 "identity resolves every name to itself (no obfuscation table)");
     }
 
@@ -161,12 +161,12 @@ class MappingsIntegrityTest {
         });
         Path cached = writeVersionJsonPointingAtServer(gameDir);
 
-        Mappings.Loaded loaded = Mappings.load(gameDir, OBF_VERSION, KEEP);
+        MappingProvider.Loaded loaded = MappingProvider.load(gameDir, OBF_VERSION, KEEP);
 
         assertInstanceOf(MappingSource.DownloadFailed.class, loaded.source(),
                 "a non-200 mappings response -> DOWNLOAD_FAILED");
         assertFalse(loaded.usable(), "a failed download is not usable (safe-mode)");
-        assertNull(loaded.mappings(), "no table when the download failed");
+        assertNull(loaded.table(), "no table when the download failed");
         assertFalse(Files.isRegularFile(cached), "a non-200 download leaves no cached client.txt");
     }
 
@@ -184,7 +184,7 @@ class MappingsIntegrityTest {
         Files.writeString(versionDir.resolve(OBF_VERSION + ".json"), json, StandardCharsets.UTF_8);
         Path cached = versionDir.resolve("client.txt");
 
-        Mappings.Loaded loaded = Mappings.load(gameDir, OBF_VERSION, KEEP);
+        MappingProvider.Loaded loaded = MappingProvider.load(gameDir, OBF_VERSION, KEEP);
 
         assertInstanceOf(MappingSource.DownloadFailed.class, loaded.source(),
                 "a SHA-1 mismatch must yield DOWNLOAD_FAILED");
@@ -199,7 +199,7 @@ class MappingsIntegrityTest {
         serveClientTxt(FAKE_CLIENT_TXT);
         Path cached = writeVersionJsonPointingAtServer(gameDir); // mappingsUrl() is http://
 
-        Mappings.Loaded loaded = Mappings.load(gameDir, OBF_VERSION, KEEP);
+        MappingProvider.Loaded loaded = MappingProvider.load(gameDir, OBF_VERSION, KEEP);
 
         assertFalse(loaded.usable(), "an http:// mappings url must be rejected (HTTPS-only)");
         assertEquals(0, mappingsRequests.get(), "no plaintext request is even attempted");
@@ -223,7 +223,7 @@ class MappingsIntegrityTest {
                 + "/redirect\"}}}";
         Files.writeString(versionDir.resolve(OBF_VERSION + ".json"), json, StandardCharsets.UTF_8);
 
-        Mappings.Loaded loaded = Mappings.load(gameDir, OBF_VERSION, KEEP);
+        MappingProvider.Loaded loaded = MappingProvider.load(gameDir, OBF_VERSION, KEEP);
 
         assertInstanceOf(MappingSource.Obfuscated.class, loaded.source(),
                 "a redirected download must be followed and succeed");

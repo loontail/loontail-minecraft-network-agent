@@ -1,6 +1,7 @@
 package com.loontail.network.agent.minecraft.hooks;
 
-import com.loontail.network.agent.minecraft.Mappings;
+import com.loontail.network.agent.minecraft.MappingProvider;
+import com.loontail.network.agent.minecraft.MappingTable;
 import com.loontail.network.agent.minecraft.version.HookKind;
 import com.loontail.network.agent.minecraft.version.ModernProfile;
 import com.loontail.network.agent.minecraft.version.VersionProfile;
@@ -36,11 +37,12 @@ public final class HookTargetsTest {
             throw new SkipException("no " + TestEnv.BASELINE + " client.txt found");
         }
         VersionProfile profile = new ModernProfile();
-        Mappings.Loaded loaded = Mappings.load(gameDir, TestEnv.BASELINE, profile.mappedClasses());
+        MappingProvider.Loaded loaded =
+                MappingProvider.load(gameDir, TestEnv.BASELINE, profile.mappedClasses());
         if (!loaded.usable()) {
             throw new SkipException("mappings unavailable for " + TestEnv.BASELINE);
         }
-        Mappings mappings = loaded.mappings();
+        MappingTable mappings = loaded.table();
 
         Map<String, List<ScreenTransformer.Hook>> targets = Hooks.targets(mappings, profile.hooks());
         Assert.isTrue(!targets.isEmpty(), "targets resolved");
@@ -104,7 +106,7 @@ public final class HookTargetsTest {
                 label + " RENDER_OVERLAY descriptor is render(GuiGraphics,int,int,float)V");
     }
 
-    private static String internal(Mappings mappings, String mojClass) {
+    private static String internal(MappingTable mappings, String mojClass) {
         return mappings.obfClass(mojClass).replace('.', '/');
     }
 }

@@ -19,7 +19,7 @@ import java.util.Map;
 
 /**
  * Turns a {@link VersionProfile}'s declarative {@link MemberBinding} table into a
- * {@link MinecraftBindings} of live reflective handles, using the {@link Mappings}
+ * {@link MinecraftBindings} of live reflective handles, using the {@link MappingTable}
  * to translate Mojmap names to the obfuscated runtime names and Minecraft's own
  * class loader to load the classes.
  *
@@ -30,11 +30,11 @@ import java.util.Map;
  */
 final class MemberResolver {
 
-    private final Mappings mappings;
+    private final MappingTable mappings;
     private final ClassLoader loader;
     private final Map<String, Class<?>> classCache = new HashMap<>();
 
-    private MemberResolver(Mappings mappings, ClassLoader loader) {
+    private MemberResolver(MappingTable mappings, ClassLoader loader) {
         this.mappings = mappings;
         this.loader = loader;
     }
@@ -43,7 +43,7 @@ final class MemberResolver {
      * Resolve every binding the profile declares. Throws if any
      * {@link FeatureGroup#CORE} member cannot be bound.
      */
-    static MinecraftBindings resolve(VersionProfile profile, Mappings mappings, ClassLoader loader)
+    static MinecraftBindings resolve(VersionProfile profile, MappingTable mappings, ClassLoader loader)
             throws ReflectiveOperationException {
         MemberResolver resolver = new MemberResolver(mappings, loader);
         return resolver.resolveAll(profile);

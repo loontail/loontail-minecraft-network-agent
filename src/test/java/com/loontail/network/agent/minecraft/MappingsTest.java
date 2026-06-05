@@ -6,7 +6,7 @@ import com.loontail.network.agent.test.Assert;
 public final class MappingsTest {
 
     public static void run() {
-        Mappings identity = Mappings.identity();
+        MappingTable identity = MappingTable.identity();
 
         // Classes resolve to themselves.
         Assert.equals("net.minecraft.client.Minecraft",

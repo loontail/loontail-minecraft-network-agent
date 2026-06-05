@@ -35,11 +35,12 @@ public final class MappingsResolutionTest {
                     + " client.txt found (set -Dloontail.gameDir or install the version)");
         }
         VersionProfile profile = new ModernProfile();
-        Mappings.Loaded loaded = Mappings.load(gameDir, TestEnv.BASELINE, profile.mappedClasses());
+        MappingProvider.Loaded loaded =
+                MappingProvider.load(gameDir, TestEnv.BASELINE, profile.mappedClasses());
         if (!loaded.usable()) {
             throw new SkipException("mappings unavailable for " + TestEnv.BASELINE);
         }
-        Mappings mappings = loaded.mappings();
+        MappingTable mappings = loaded.table();
 
         List<String> failures = new ArrayList<>();
         for (MemberBinding binding : profile.bindings()) {
@@ -74,7 +75,7 @@ public final class MappingsResolutionTest {
     }
 
     /** Returns a human-readable error if the binding fails to resolve, else {@code null}. */
-    private static String resolveError(Mappings mappings, MemberBinding binding) {
+    private static String resolveError(MappingTable mappings, MemberBinding binding) {
         try {
             switch (binding.kind()) {
                 case CLASS, CONSTRUCTOR -> {

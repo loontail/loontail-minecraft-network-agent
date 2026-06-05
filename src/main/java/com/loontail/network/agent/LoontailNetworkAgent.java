@@ -3,7 +3,8 @@ package com.loontail.network.agent;
 import com.loontail.network.agent.minecraft.hooks.Hooks;
 import com.loontail.network.agent.minecraft.ui.NetworkOverlay;
 import com.loontail.network.agent.minecraft.hooks.LoontailHooks;
-import com.loontail.network.agent.minecraft.Mappings;
+import com.loontail.network.agent.minecraft.MappingProvider;
+import com.loontail.network.agent.minecraft.MappingTable;
 import com.loontail.network.agent.minecraft.MinecraftBridge;
 import com.loontail.network.agent.minecraft.hooks.ScreenTransformer;
 import com.loontail.network.agent.minecraft.version.McVersion;
@@ -109,11 +110,12 @@ public final class LoontailNetworkAgent {
                         + " — in-game UI disabled (hosting/joining still work, logged only)");
                 return disabled();
             }
-            Mappings.Loaded loaded = Mappings.load(Path.of(gameDir), version, profile.mappedClasses());
+            MappingProvider.Loaded loaded =
+                    MappingProvider.load(Path.of(gameDir), version, profile.mappedClasses());
             if (!loaded.usable()) {
                 return disabled();
             }
-            Mappings mappings = loaded.mappings();
+            MappingTable mappings = loaded.table();
             instrumentation.addTransformer(
                     new ScreenTransformer(Hooks.targets(mappings, profile.hooks())), false);
             MinecraftBridge bridge = new MinecraftBridge(profile, mappings);

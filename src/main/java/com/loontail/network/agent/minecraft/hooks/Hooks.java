@@ -1,7 +1,7 @@
 package com.loontail.network.agent.minecraft.hooks;
 
 import com.loontail.network.agent.AgentLog;
-import com.loontail.network.agent.minecraft.Mappings;
+import com.loontail.network.agent.minecraft.MappingTable;
 import com.loontail.network.agent.minecraft.version.HookKind;
 import com.loontail.network.agent.minecraft.version.HookSpec;
 
@@ -13,7 +13,7 @@ import java.util.Map;
 /**
  * Translates version-independent {@link HookSpec}s into the obfuscated
  * {@code internalClassName → methods} map the {@link ScreenTransformer} matches
- * against. This needs only the {@link Mappings} (obfuscated class and method names
+ * against. This needs only the {@link MappingTable} (obfuscated class and method names
  * plus descriptors), not a class loader, so it runs in {@code premain} before
  * Minecraft's classes load.
  */
@@ -28,7 +28,7 @@ public final class Hooks {
      * doesn't declare the method on this version) is skipped, not fatal — so a
      * single missing input method disables only that input, never the whole UI.
      */
-    public static Map<String, List<ScreenTransformer.Hook>> targets(Mappings mappings,
+    public static Map<String, List<ScreenTransformer.Hook>> targets(MappingTable mappings,
                                                                     List<HookSpec> specs) {
         Map<String, List<ScreenTransformer.Hook>> targets = new HashMap<>();
         for (HookSpec spec : specs) {
@@ -48,7 +48,7 @@ public final class Hooks {
     }
 
     /** The obfuscated JVM descriptor for {@code (params)returnDescriptor}. */
-    private static String descriptor(Mappings mappings, String signature, String returnDescriptor) {
+    private static String descriptor(MappingTable mappings, String signature, String returnDescriptor) {
         int open = signature.indexOf('(');
         int close = signature.indexOf(')');
         String inside = signature.substring(open + 1, close).trim();
@@ -69,7 +69,7 @@ public final class Hooks {
         };
     }
 
-    private static String typeDescriptor(Mappings mappings, String mojType) {
+    private static String typeDescriptor(MappingTable mappings, String mojType) {
         switch (mojType) {
             case "int": return "I";
             case "long": return "J";
@@ -88,7 +88,7 @@ public final class Hooks {
         }
     }
 
-    private static String internalName(Mappings mappings, String mojType) {
+    private static String internalName(MappingTable mappings, String mojType) {
         if (mojType.startsWith("java.") || mojType.startsWith("javax.")) {
             return mojType.replace('.', '/');
         }

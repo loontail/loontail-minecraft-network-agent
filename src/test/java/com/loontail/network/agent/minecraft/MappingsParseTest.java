@@ -11,7 +11,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 /**
- * Exercises the ProGuard parser through {@link Mappings#load} with a tiny synthetic
+ * Exercises the ProGuard parser through {@link MappingProvider#load} with a tiny synthetic
  * client.txt: a class header, a field line, a no-prefix method, a method carrying the
  * optional {@code start:end:} line-number prefix, a class kept for class-only mapping,
  * and the miss-throws contract of {@code obf*}.
@@ -37,9 +37,9 @@ public final class MappingsParseTest {
             Files.createDirectories(versionDir);
             Files.writeString(versionDir.resolve("client.txt"), CLIENT_TXT, StandardCharsets.UTF_8);
 
-            Mappings.Loaded loaded = Mappings.load(root, "1.21.4", Set.of(MINECRAFT));
+            MappingProvider.Loaded loaded = MappingProvider.load(root, "1.21.4", Set.of(MINECRAFT));
             Assert.isTrue(loaded.usable(), "synthetic client.txt parses");
-            Mappings mappings = loaded.mappings();
+            MappingTable mappings = loaded.table();
 
             Assert.equals("abc", mappings.obfClass(MINECRAFT), "class header maps to obf name");
             Assert.equals("e", mappings.obfField(MINECRAFT, "font"), "field maps to obf name");

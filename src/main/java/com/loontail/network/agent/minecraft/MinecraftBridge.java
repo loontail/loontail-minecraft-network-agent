@@ -29,13 +29,13 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class MinecraftBridge {
 
     private final VersionProfile profile;
-    private final Mappings mappings;
+    private final MappingTable mappings;
 
     private volatile boolean ready;
     private volatile boolean failed;
     private volatile MinecraftBindings bindings;
 
-    public MinecraftBridge(VersionProfile profile, Mappings mappings) {
+    public MinecraftBridge(VersionProfile profile, MappingTable mappings) {
         this.profile = profile;
         this.mappings = mappings;
     }

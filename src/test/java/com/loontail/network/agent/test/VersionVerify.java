@@ -3,7 +3,8 @@ package com.loontail.network.agent.test;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.loontail.network.agent.minecraft.Mappings;
+import com.loontail.network.agent.minecraft.MappingProvider;
+import com.loontail.network.agent.minecraft.MappingTable;
 import com.loontail.network.agent.minecraft.version.FeatureGroup;
 import com.loontail.network.agent.minecraft.version.HookKind;
 import com.loontail.network.agent.minecraft.version.HookSpec;
@@ -64,7 +65,7 @@ public final class VersionVerify {
                 coreFail.add(version);
                 continue;
             }
-            Mappings.Loaded loaded = Mappings.load(gameDir, version, profile.mappedClasses());
+            MappingProvider.Loaded loaded = MappingProvider.load(gameDir, version, profile.mappedClasses());
             System.out.println("  mapping source: " + loaded.source().describe());
             if (!loaded.usable()) {
                 System.out.println("  MAPPINGS UNAVAILABLE -> UI disabled (safe-mode)");
@@ -72,7 +73,7 @@ public final class VersionVerify {
                 noMappings.add(version);
                 continue;
             }
-            Row row = report(version, profile, mappingKind(loaded.source()), loaded.mappings());
+            Row row = report(version, profile, mappingKind(loaded.source()), loaded.table());
             rows.add(row);
             (row.coreOk() ? coreOk : coreFail).add(version);
         }
@@ -88,7 +89,7 @@ public final class VersionVerify {
     }
 
     private static Row report(String version, VersionProfile profile, String mappingKind,
-                              Mappings mappings) {
+                              MappingTable mappings) {
         Map<FeatureGroup, Integer> total = new EnumMap<>(FeatureGroup.class);
         Map<FeatureGroup, List<String>> unresolved = new EnumMap<>(FeatureGroup.class);
         for (MemberBinding binding : profile.bindings()) {
@@ -207,7 +208,7 @@ public final class VersionVerify {
         return base.resolve("config").resolve("minecraft-versions.json");
     }
 
-    private static String resolveError(Mappings mappings, MemberBinding binding) {
+    private static String resolveError(MappingTable mappings, MemberBinding binding) {
         try {
             switch (binding.kind()) {
                 case CLASS, CONSTRUCTOR -> {
