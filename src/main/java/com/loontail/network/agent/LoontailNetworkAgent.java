@@ -14,10 +14,18 @@ import com.loontail.network.agent.minecraft.ui.NetworkUi;
 import com.loontail.network.agent.minecraft.ui.NoopNetworkUi;
 import com.loontail.network.core.BackgroundExecutor;
 import com.loontail.network.core.NetworkConfig;
+import com.loontail.network.core.api.NetworkApiClient;
+import com.loontail.network.core.join.JoinService;
+import com.loontail.network.core.presence.PresenceService;
+import com.loontail.network.core.relay.RelayManager;
+import com.loontail.network.core.session.NetworkSessionManager;
 
 import java.lang.instrument.Instrumentation;
+import java.net.http.HttpClient;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 
 /**
  * Java Agent entry point for the Loontail Minecraft Network.
@@ -137,17 +145,46 @@ public final class LoontailNetworkAgent {
         return new Setup(new NoopNetworkUi(), null);
     }
 
+    /**
+     * The single composition root: builds the whole network graph by constructor injection —
+     * the one shared {@link HttpClient}, the one {@code loontail-scheduler}, the
+     * {@link BackgroundExecutor}, and the core services — owns the shared resources here, and
+     * hands the wired {@link AgentRuntime} to the orchestrator (ADR-0010). No collaborator
+     * below this root constructs a cross-layer dependency.
+     */
     private static void bootstrapNetwork(AgentSettings settings, Setup setup) {
         try {
             NetworkConfig config = settings.networkConfig();
             AgentLog.AGENT.info("Service URL: " + config.httpBaseUrl());
-            BackgroundExecutor background = backgroundExecutor();
-            AgentClient client = new AgentClient(settings, background, setup.ui(), setup.bridge());
+            AgentRuntime runtime = buildRuntime(settings);
+            AgentClient client = new AgentClient(runtime, backgroundExecutor(), setup.ui(), setup.bridge());
             client.start();
             AgentLog.AGENT.info("Loontail Minecraft Network agent ready");
         } catch (Throwable failure) {
             AgentLog.AGENT.error("agent initialization failed (Minecraft will continue normally)", failure);
         }
+    }
+
+    private static AgentRuntime buildRuntime(AgentSettings settings) {
+        NetworkConfig config = settings.networkConfig();
+        // The single shared HTTP client (one NIO selector + executor) and the single shared
+        // scheduler are owned here at the composition root and injected into every service that
+        // needs them, so no service builds its own (ADR-0008).
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .build();
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "loontail-scheduler");
+            thread.setDaemon(true);
+            return thread;
+        });
+        NetworkSessionManager session = new NetworkSessionManager();
+        NetworkApiClient api = new NetworkApiClient(config.httpBaseUrl(), session::token, httpClient);
+        PresenceService presence = new PresenceService(api, session, AgentLog.NETWORK, scheduler);
+        RelayManager relay = new RelayManager(
+                config.wsBaseUrl(), session::token, presence::lanPort, AgentLog.RELAY, httpClient);
+        JoinService join = new JoinService(api, relay);
+        return new AgentRuntime(settings, httpClient, scheduler, session, api, presence, relay, join);
     }
 
     private static BackgroundExecutor backgroundExecutor() {

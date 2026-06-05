@@ -1,6 +1,6 @@
 package com.loontail.network.agent.minecraft.ui;
 
-import com.loontail.network.core.LoontailNetwork;
+import com.loontail.network.agent.AgentRuntime;
 import com.loontail.network.core.api.Dtos;
 
 import java.util.List;
@@ -43,7 +43,7 @@ final class NetworkData {
     }
 
     /** Kick off async refreshes of every list (results land via mark-dirty). */
-    void load(LoontailNetwork network) {
+    void load(AgentRuntime network) {
         if (network == null) {
             return;
         }

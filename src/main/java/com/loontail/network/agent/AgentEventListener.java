@@ -1,7 +1,6 @@
 package com.loontail.network.agent;
 
 import com.loontail.network.agent.minecraft.ui.NetworkUi;
-import com.loontail.network.core.LoontailNetwork;
 import com.loontail.network.core.api.Dtos;
 import com.loontail.network.core.signaling.ServerEventListener;
 
@@ -16,12 +15,12 @@ import java.util.UUID;
  */
 public final class AgentEventListener implements ServerEventListener {
 
-    private final LoontailNetwork network;
+    private final AgentRuntime runtime;
     private final NetworkUi ui;
     private final AgentClient client;
 
-    public AgentEventListener(LoontailNetwork network, NetworkUi ui, AgentClient client) {
-        this.network = network;
+    public AgentEventListener(AgentRuntime runtime, NetworkUi ui, AgentClient client) {
+        this.runtime = runtime;
         this.ui = ui;
         this.client = client;
     }
@@ -70,7 +69,7 @@ public final class AgentEventListener implements ServerEventListener {
     @Override
     public void onGuestArriving(UUID relaySessionId, UUID worldSessionId, Dtos.UserDto guestUser) {
         // Host side: bridge the incoming guest to our LAN world.
-        network.relay().startHost(relaySessionId).exceptionally(error -> {
+        runtime.relay().startHost(relaySessionId).exceptionally(error -> {
             AgentLog.RELAY.warn("Failed to open host relay tunnel", error);
             return null;
         });

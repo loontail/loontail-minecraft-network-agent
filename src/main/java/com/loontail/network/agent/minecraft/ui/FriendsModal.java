@@ -1,8 +1,8 @@
 package com.loontail.network.agent.minecraft.ui;
 
 import com.loontail.network.agent.AgentClient;
+import com.loontail.network.agent.AgentRuntime;
 import com.loontail.network.agent.Lang;
-import com.loontail.network.core.LoontailNetwork;
 import com.loontail.network.core.api.Dtos;
 import com.loontail.network.core.model.NetworkStatus;
 
@@ -29,7 +29,7 @@ final class FriendsModal implements OverlayModal {
 
     @Override
     public void render(NetworkOverlay host, Canvas canvas, Rect body) throws Exception {
-        LoontailNetwork network = host.network();
+        AgentRuntime network = host.network();
         int pad = Theme.PAD;
         int x = body.x() + pad;
         int innerRight = body.right() - pad;
@@ -61,7 +61,7 @@ final class FriendsModal implements OverlayModal {
         RowList.draw(host, canvas, list, rows);
     }
 
-    private List<RowList.Row> buildRows(NetworkOverlay host, LoontailNetwork network) {
+    private List<RowList.Row> buildRows(NetworkOverlay host, AgentRuntime network) {
         List<RowList.Row> rows = new ArrayList<>();
         if (network == null) {
             return rows;
@@ -81,7 +81,7 @@ final class FriendsModal implements OverlayModal {
         return rows;
     }
 
-    private RowList.Row friendRow(NetworkOverlay host, LoontailNetwork network,
+    private RowList.Row friendRow(NetworkOverlay host, AgentRuntime network,
                                   Dtos.FriendPresenceDto friend, UUID inviteWorld, Set<String> members) {
         AgentClient client = AgentClient.get();
         NetworkData data = host.data();
@@ -115,7 +115,7 @@ final class FriendsModal implements OverlayModal {
         return row;
     }
 
-    private RowList.Row searchRow(NetworkOverlay host, LoontailNetwork network,
+    private RowList.Row searchRow(NetworkOverlay host, AgentRuntime network,
                                   Dtos.SearchResultDto result) {
         if (result.isFriend()) {
             Dtos.FriendPresenceDto friend = findFriend(host, result.id());
@@ -153,7 +153,7 @@ final class FriendsModal implements OverlayModal {
 
     // --- Actions -----------------------------------------------------------
 
-    private void directJoin(NetworkOverlay host, LoontailNetwork network, UUID worldId, String name) {
+    private void directJoin(NetworkOverlay host, AgentRuntime network, UUID worldId, String name) {
         network.join().createDirectTicket(worldId).whenComplete((ticket, error) -> {
             if (error == null && ticket != null) {
                 host.connect(ticket, name);
@@ -163,7 +163,7 @@ final class FriendsModal implements OverlayModal {
         });
     }
 
-    private void askJoin(NetworkOverlay host, LoontailNetwork network, UUID worldId) {
+    private void askJoin(NetworkOverlay host, AgentRuntime network, UUID worldId) {
         host.data().pendingJoinWorlds.add(worldId);
         network.join().requestJoin(worldId).whenComplete((result, error) -> {
             if (error == null) {
@@ -175,7 +175,7 @@ final class FriendsModal implements OverlayModal {
         });
     }
 
-    private void sendInvite(NetworkOverlay host, LoontailNetwork network, UUID worldId, UUID friendId) {
+    private void sendInvite(NetworkOverlay host, AgentRuntime network, UUID worldId, UUID friendId) {
         host.data().pendingInviteIds.add(friendId);
         network.api().createInvite(worldId, friendId).whenComplete((result, error) -> {
             if (error == null) {
@@ -189,7 +189,7 @@ final class FriendsModal implements OverlayModal {
         });
     }
 
-    private void addFriend(NetworkOverlay host, LoontailNetwork network, UUID userId) {
+    private void addFriend(NetworkOverlay host, AgentRuntime network, UUID userId) {
         host.data().markOutgoingRequest(userId, true);
         network.api().sendFriendRequest(userId).whenComplete((result, error) -> {
             if (error != null) {
@@ -202,7 +202,7 @@ final class FriendsModal implements OverlayModal {
 
     // --- Queries -----------------------------------------------------------
 
-    private UUID inviteWorld(LoontailNetwork network) {
+    private UUID inviteWorld(AgentRuntime network) {
         AgentClient client = AgentClient.get();
         if (network.presence().isHostingWorld()) {
             return network.presence().currentWorldSessionId();

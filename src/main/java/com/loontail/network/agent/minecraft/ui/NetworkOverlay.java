@@ -2,9 +2,9 @@ package com.loontail.network.agent.minecraft.ui;
 
 import com.loontail.network.agent.AgentClient;
 import com.loontail.network.agent.AgentLog;
+import com.loontail.network.agent.AgentRuntime;
 import com.loontail.network.agent.Lang;
 import com.loontail.network.agent.minecraft.MinecraftBridge;
-import com.loontail.network.core.LoontailNetwork;
 import com.loontail.network.core.api.Dtos;
 
 import java.util.ArrayList;
@@ -348,13 +348,13 @@ public final class NetworkOverlay implements NetworkUi {
         return data;
     }
 
-    LoontailNetwork network() {
+    AgentRuntime network() {
         AgentClient client = AgentClient.get();
-        return client != null ? client.network() : null;
+        return client != null ? client.runtime() : null;
     }
 
     boolean hostingNow() {
-        LoontailNetwork network = network();
+        AgentRuntime network = network();
         return network != null && network.presence().isHostingWorld();
     }
 
@@ -375,7 +375,7 @@ public final class NetworkOverlay implements NetworkUi {
     }
 
     String selfName() {
-        LoontailNetwork network = network();
+        AgentRuntime network = network();
         if (network != null) {
             Dtos.UserDto self = network.session().currentUser();
             if (self != null && self.username() != null) {
@@ -393,7 +393,7 @@ public final class NetworkOverlay implements NetworkUi {
     }
 
     void search() {
-        LoontailNetwork network = network();
+        AgentRuntime network = network();
         String query = UiText.trimmedQuery(data.query);
         if (network == null || query.length() < 2) {
             data.searchResults = null;

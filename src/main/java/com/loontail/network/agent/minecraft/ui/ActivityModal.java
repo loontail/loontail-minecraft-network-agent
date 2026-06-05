@@ -1,7 +1,7 @@
 package com.loontail.network.agent.minecraft.ui;
 
+import com.loontail.network.agent.AgentRuntime;
 import com.loontail.network.agent.Lang;
-import com.loontail.network.core.LoontailNetwork;
 import com.loontail.network.core.api.Dtos;
 
 import java.util.ArrayList;
@@ -25,7 +25,7 @@ final class ActivityModal implements OverlayModal {
 
     @Override
     public void render(NetworkOverlay host, Canvas canvas, Rect body) throws Exception {
-        LoontailNetwork network = host.network();
+        AgentRuntime network = host.network();
         Rect list = new Rect(body.x(), body.y() + Theme.GAP, body.width(),
                 body.height() - Theme.GAP - 2);
         List<RowList.Row> rows = buildRows(host, network);
@@ -37,7 +37,7 @@ final class ActivityModal implements OverlayModal {
         RowList.draw(host, canvas, list, rows);
     }
 
-    private List<RowList.Row> buildRows(NetworkOverlay host, LoontailNetwork network) {
+    private List<RowList.Row> buildRows(NetworkOverlay host, AgentRuntime network) {
         List<RowList.Row> rows = new ArrayList<>();
         if (network == null) {
             return rows;
@@ -93,7 +93,7 @@ final class ActivityModal implements OverlayModal {
         return rows;
     }
 
-    private void acceptInvite(NetworkOverlay host, LoontailNetwork network, UUID inviteId) {
+    private void acceptInvite(NetworkOverlay host, AgentRuntime network, UUID inviteId) {
         network.api().acceptInvite(inviteId).whenComplete((ticket, error) -> {
             if (error == null && ticket != null) {
                 host.connect(ticket, null);

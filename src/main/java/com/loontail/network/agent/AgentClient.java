@@ -4,7 +4,6 @@ import com.loontail.network.agent.minecraft.MinecraftBridge;
 import com.loontail.network.agent.minecraft.ui.NetworkUi;
 import com.loontail.network.agent.minecraft.version.Capability;
 import com.loontail.network.core.BackgroundExecutor;
-import com.loontail.network.core.LoontailNetwork;
 import com.loontail.network.core.NetworkConfig;
 import com.loontail.network.core.api.Dtos;
 import com.loontail.network.core.signaling.SignalingClient;
@@ -35,7 +34,7 @@ public final class AgentClient {
 
     private final AgentSettings settings;
     private final NetworkConfig config;
-    private final LoontailNetwork network;
+    private final AgentRuntime runtime;
     private final NetworkUi ui;
     private final MinecraftBridge bridge;
     private final SignalingClient signaling;
@@ -55,18 +54,18 @@ public final class AgentClient {
     private int tickFailureStreak; // render-thread-confined (onClientTick only)
     private int joinGraceTicks; // render-thread-confined (onClientTick only)
 
-    public AgentClient(AgentSettings settings, BackgroundExecutor background, NetworkUi ui,
+    public AgentClient(AgentRuntime runtime, BackgroundExecutor background, NetworkUi ui,
                        MinecraftBridge bridge) {
-        this.settings = settings;
-        this.config = settings.networkConfig();
+        this.runtime = runtime;
+        this.settings = runtime.settings();
+        this.config = runtime.config();
         this.ui = ui;
         this.bridge = bridge;
         this.background = background;
-        this.network = LoontailNetwork.init(config, background, AgentLog.NETWORK, AgentLog.RELAY);
-        AgentEventListener listener = new AgentEventListener(network, ui, this);
+        AgentEventListener listener = new AgentEventListener(runtime, ui, this);
         this.signaling = new SignalingClient(
-                config.wsBaseUrl(), network.session()::token, listener, AgentLog.RELAY,
-                network.httpClient(), network.scheduler());
+                config.wsBaseUrl(), runtime.session()::token, listener, AgentLog.RELAY,
+                runtime.httpClient(), runtime.scheduler());
         instance = this;
     }
 
@@ -74,8 +73,8 @@ public final class AgentClient {
         return instance;
     }
 
-    public LoontailNetwork network() {
-        return network;
+    public AgentRuntime runtime() {
+        return runtime;
     }
 
     // --- Lifecycle ---------------------------------------------------------
@@ -117,7 +116,7 @@ public final class AgentClient {
         bootstrapInProgress = true;
         ui.onConnecting();
         String version = launch.minecraftVersion() != null ? launch.minecraftVersion() : "unknown";
-        network.bootstrap(launch.session(), version, "agent").whenComplete((response, error) -> {
+        runtime.bootstrap(launch.session(), version, "agent").whenComplete((response, error) -> {
             bootstrapInProgress = false;
             if (error != null || response == null) {
                 AgentLog.SESSION.warn("Bootstrap failed; will retry", error);
@@ -135,11 +134,11 @@ public final class AgentClient {
     private void shutdown() {
         running = false;
         try {
-            if (network.presence().isHostingWorld()) {
-                network.presence().closeWorld();
+            if (runtime.presence().isHostingWorld()) {
+                runtime.presence().closeWorld();
             }
-            network.relay().closeAll();
-            network.presence().shutdown();
+            runtime.relay().closeAll();
+            runtime.presence().shutdown();
             signaling.disconnect();
         } catch (RuntimeException failure) {
             AgentLog.SESSION.debug("shutdown cleanup error: " + failure);
@@ -269,7 +268,7 @@ public final class AgentClient {
         enteredJoinedWorld = false;
         leaveScheduled = false;
         joinGraceTicks = 0;
-        background.execute(() -> network.relay().closeGuest());
+        background.execute(() -> runtime.relay().closeGuest());
         ui.refresh();
     }
 
@@ -296,7 +295,7 @@ public final class AgentClient {
             if (port > 0 && advertisedLanPort != port) {
                 advertisedLanPort = port;
                 applyHostOnlineMode(server);
-                network.presence().openWorld(false, port).whenComplete((id, error) -> {
+                runtime.presence().openWorld(false, port).whenComplete((id, error) -> {
                     if (error != null) {
                         AgentLog.NETWORK.warn("Failed to advertise world on the network", error);
                     } else {
@@ -313,8 +312,8 @@ public final class AgentClient {
             // Only HOST bridges go with the world; an in-progress guest tunnel (the
             // player is leaving their world to join a friend) must survive.
             background.execute(() -> {
-                network.presence().closeWorld();
-                network.relay().closeHost();
+                runtime.presence().closeWorld();
+                runtime.relay().closeHost();
             });
             ui.hostingChanged();
             ui.refresh();
@@ -346,7 +345,7 @@ public final class AgentClient {
         if (ticket == null) {
             return;
         }
-        network.join().connectWithTicket(ticket).whenComplete((port, error) -> {
+        runtime.join().connectWithTicket(ticket).whenComplete((port, error) -> {
             if (error == null && port != null) {
                 joinedWorldSessionId = ticket.worldSessionId();
                 joinedWorldAllowsFoF = ticket.allowsFriendOfFriend();

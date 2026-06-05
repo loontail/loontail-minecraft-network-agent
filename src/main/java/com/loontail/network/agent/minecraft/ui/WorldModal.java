@@ -1,7 +1,7 @@
 package com.loontail.network.agent.minecraft.ui;
 
+import com.loontail.network.agent.AgentRuntime;
 import com.loontail.network.agent.Lang;
-import com.loontail.network.core.LoontailNetwork;
 import com.loontail.network.core.api.Dtos;
 
 import java.util.ArrayList;
@@ -23,7 +23,7 @@ final class WorldModal implements OverlayModal {
 
     @Override
     public void render(NetworkOverlay host, Canvas canvas, Rect body) throws Exception {
-        LoontailNetwork network = host.network();
+        AgentRuntime network = host.network();
         if (network == null || !network.presence().isHostingWorld()) {
             canvas.textCentered(Lang.t("loontail.network.manage.no_players.title"), body.centerX(),
                     body.y() + body.height() / 2 - 4, Theme.TEXT_MUTED);
@@ -90,7 +90,7 @@ final class WorldModal implements OverlayModal {
         return rows;
     }
 
-    private void toggleFriendOfFriend(NetworkOverlay host, LoontailNetwork network) {
+    private void toggleFriendOfFriend(NetworkOverlay host, AgentRuntime network) {
         String next = friendOfFriendOn(network) ? "host_only" : "friends_of_friends";
         network.presence().updateWorldSettings(null, next).whenComplete((world, error) -> {
             if (error != null) {
@@ -99,7 +99,7 @@ final class WorldModal implements OverlayModal {
         });
     }
 
-    private boolean friendOfFriendOn(LoontailNetwork network) {
+    private boolean friendOfFriendOn(AgentRuntime network) {
         Dtos.WorldSessionDto world = network.presence().currentWorld();
         return world != null && "friends_of_friends".equals(world.invitePolicyOrDefault());
     }
