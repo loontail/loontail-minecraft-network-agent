@@ -1,125 +1,106 @@
 # Version Support & Mappings Strategy
 
-Date: 2026-06-02
-Author: Claude (Opus) deep-audit pass — supplements `agent-architecture-audit.md` §"Recommended
-Version/Mappings Architecture" with web-researched licensing/versioning facts, a worked storage
-design, and a concrete runbook.
+How new Minecraft versions are added, how the agent resolves obfuscated names, the Mojang mappings
+**licensing** reality, and the storage model. The durable research below (the license, the 2026
+de-obfuscation cliff, the storage layers) is unchanged; the "how it works today" sections describe the
+**implemented** `MappingProvider`/`MappingTable` split and the per-fragment version profiles.
 
-This is the design doc for the user's two questions:
-1. **How are new Minecraft versions added today, and how should that improve?**
-2. **The proposal: "save all release-Minecraft obfuscation mappings into the repo and work out the
-   agent per version from them."** — answered below, with a critical licensing caveat that changes
-   the shape of the solution.
+The two original design questions this answered:
+
+1. How are new Minecraft versions added, and how should that improve? (§§1, 5, 6.)
+2. The proposal: "save all release-Minecraft obfuscation mappings into the repo and work out the agent
+   per version from them." — answered in §3, with the licensing caveat that shapes the solution.
 
 ---
 
-## 1. How adding a version works **today**
+## 1. How adding a version works today
 
 ```
 launch --version <id>
    │
    ▼
-McVersion.parse(id)            McVersion.java:31  — regex ^1\.(\d+)(?:\.(\d+))?$
-   │  match → (release,patch)            non-match (snapshot/calendar/garbage/blank) → NEWEST=Integer.MAX_VALUE
+McVersion.parse(id)            — recognises three coexisting ID families (release 1.x[.y][-pre/-rc],
+   │                             old weekly snapshots NNwNNx, and the calendar YY.drop[.patch]
+   │                             [-pre-/-rc-/-snapshot-N]); orders by family, not lexically.
    ▼
-VersionProfiles.select(v)      VersionProfiles.java:25 — first profile whose supports() is true
-   │  only ModernProfile registered; supports = isAtLeast(20,2) → true for everything ≥1.20.2 AND every NEWEST
+VersionProfiles.select(v)      — first profile (narrow→broad) whose supports() is true. Profiles are
+   │                             composed from per-FeatureGroup binding fragments + a supports() window;
+   │                             a narrow window exists only where the verifier proved drift.
    ▼
-Mappings.load(gameDir,id,profile.mappedClasses())   Mappings.java:72
-   │  find versions/<id>/client.txt, else read versions/<id>/<id>.json → download client_mappings → cache
-   │  if not found → identity()           (every name resolves to itself)
+MappingProvider.load(gameDir, id, keepMembers)  → a typed MappingSource:
+   │   Obfuscated(MappingTable)   parsed from versions/<id>/client.txt
+   │   IdentityRuntime(MappingTable)  the 26.x deobfuscated era (identity lookup, no download)
+   │   MissingMetadata | DownloadFailed | ParseFailed   → safe-mode (UI disabled), NEVER identity
    ▼
-MemberResolver.resolveAll(profile, mappings, loader)   MemberResolver.java:53
-   │  CORE first, failures PROPAGATE (UI off);  other groups each try/catch (degrade independently)
+MemberResolver.resolveAll(profile, table, loader)
+   │   CORE first, failures PROPAGATE (UI off);  every other FeatureGroup try/catch (degrades alone)
    ▼
-MinecraftBindings → MinecraftBridge ready (or safe-mode disabled)
+MinecraftBindings → MinecraftBridge ready (or NoopNetworkUi safe-mode)
 ```
 
-**To add a version today** (per `VersionProfile` javadoc): if all signatures match, just widen
-`ModernProfile.supports`; if a few drifted, copy the nearest profile, change only the drifted
-`MemberBinding`s/`HookSpec`s, and narrow both ranges; register in `VersionProfiles`. The
-cross-version check is `verify-versions.ps1` → `VersionVerify`, which resolves the profile's
-bindings/hooks against each release's real `client.txt` **without launching the game** and prints a
-per-`FeatureGroup` OK/DEGRADED report.
+`MappingProvider` (acquisition/IO) is split from `MappingTable` (pure Mojmap→obf lookup: `identity()` +
+`obfClass`/`obfMethod`/`obfField`), so the table is unit-testable without IO and the integrity controls
+live in one place. Both `MemberResolver` and the hook target builder read only the pure `MappingTable`,
+so the obfuscated outputs both consumers depend on are byte-stable.
 
-This is a genuinely good design (it is the same stable-key → per-version-binding pattern that Mixin
-refmaps and Fabric intermediary use). The problems are not the shape — they are four specific gaps.
+**To add a version** (per the `VersionProfile` contract): if every signature matches, widen the
+existing profile's `supports()` window and add the matrix row — no profile hand-edits. If a few
+signatures drifted, add a narrow window (or a fragment variant for the drifted `FeatureGroup`), change
+only the drifted `MemberBinding`s/`HookSpec`s, and narrow the ranges. The cross-version check is
+`verify-versions.ps1` → `VersionVerify`, which resolves the profile's bindings/hooks against each
+release's real `client.txt` **without launching the game** and prints a per-`FeatureGroup` OK/DEGRADED
+report.
 
-## 2. The four gaps that undercut cheap version support
+This is the same stable-key → per-version-binding pattern that Mixin refmaps and Fabric intermediary
+use. The four gaps the 2026-06-02 audit raised against it (§2) are now **closed** — recorded below so
+the history is legible.
 
-### G1 — Dead native-widget bindings are `CORE`, so drift disables the whole UI for nothing  *(HIGH)*
+## 2. The four original gaps — all resolved
 
-The immediate-mode overlay draws everything via `GuiGraphics.fill/drawString` and uses **zero** native
-`Button`/`EditBox` widgets. Yet 14 `CORE` bindings still describe that dead native-widget API
-(`BUTTON_BUILDER*`, `EDIT_*`, `SCREEN_ADD/REMOVE_WIDGET`, `WIDGET_ACTIVE`, `SCREEN_CHILDREN`,
-`BUTTON_ON_PRESS_CLASS`). Because `MemberResolver` resolves CORE first and **propagates any failure**
-(`MemberResolver.java:62-66`), a signature drift in `Button.builder(...)` or `EditBox.<init>(...)` on
-a future version throws during resolution and disables the entire in-game UI — even though nothing
-live needs those members. `Button.Builder`/`EditBox` are exactly the kind of API that drifts.
+### G1 — dead native-widget `CORE` bindings — **RESOLVED**
 
-**Fix:** delete the dead native-widget cluster (see `dead-code-inventory.md`). The genuine CORE
-surface is the 16 essentials pinned in `ProfileConsistencyTest.java:51-58` (Minecraft instance/font,
-`GuiGraphics` fill/drawString/scissor/pose, `Component.literal`, `Screen` width/height, Title/Pause
-classes) + the 2–3 toast bindings. Shrinking CORE from ~34 to ~18 roughly halves the mandatory
-surface every future version must satisfy.
+The immediate-mode overlay draws everything via `GuiGraphics.fill/drawString` and uses zero native
+`Button`/`EditBox` widgets, yet ~14 `CORE` bindings once described that dead native-widget API, so a
+signature drift in `Button.builder`/`EditBox.<init>` on a future version would disable the whole UI for
+nothing. Those bindings were deleted; the genuine CORE surface is now the overlay essentials
+(Minecraft instance/font, `GuiGraphics` fill/drawString/scissor/pose, `Component.literal`, `Screen`
+width/height, the Title/Pause classes, the toast bindings). `CoreBindingsAreOnlyOverlayEssentialsTest`
++ `EveryBindingReachableTest` pin this — no dead binding can grow back into the mandatory surface.
 
-### G2 — `Mappings.load` conflates "mappings unavailable" with "deobfuscated identity runtime"  *(HIGH)*
+### G2 — `load()` conflated "mappings unavailable" with "identity runtime" — **RESOLVED**
 
-`load()` returns `Mappings.identity()` whenever `resolveMappingsFile` returns `null`
-(`Mappings.java:74-82`), and `resolveMappingsFile` returns `null` for **five** different causes:
-null gameDir/version, missing `<id>.json`, missing `client_mappings` key, **and a download/network
-failure** (`Mappings.java:115-118` swallows the exception). Only the *"version JSON exists but has no
-`client_mappings` key"* case legitimately means a deobfuscated runtime.
-
-Consequence: a transient network failure (or a wrong `gameDir`) on a genuinely obfuscated version is
-silently treated as an identity/Mojmap runtime. There is also an asymmetry — a **parse** failure
-returns `null` (UI off), but a **download** failure returns identity (UI on against wrong names).
-Under identity, `obfClass/obfMethod/obfField` echo Mojmap names verbatim and never throw "unmapped"
-(`Mappings.java:219-253`), so the failure only surfaces later at the reflective lookup; for CORE it
-propagates and disables the UI (no crash — degrades safely — but the UI is silently lost and no
-download is ever retried).
-
-**Fix:** return a typed result instead of a boolean identity flag:
+`MappingProvider.load(...)` now returns a typed `MappingSource` (sealed):
 
 ```
-sealed interface MappingSource
-  OBFUSCATED(Path clientTxt)     // parse the table
-  IDENTITY_RUNTIME               // ONLY when <id>.json exists AND has no client_mappings key AND version ≥ 26.1
-  MISSING_METADATA               // no gameDir / no <id>.json
-  DOWNLOAD_FAILED                // fetch threw / non-200
-  PARSE_FAILED                   // client.txt unreadable
+Obfuscated(MappingTable)        parse the table
+IdentityRuntime(MappingTable)   ONLY when version metadata proves the deobfuscated era (≥ 26.1)
+MissingMetadata                 no gameDir / no <id>.json
+DownloadFailed                  fetch threw / non-2xx / integrity failure
+ParseFailed                     client.txt unreadable
 ```
 
-Treat `MISSING_METADATA`/`DOWNLOAD_FAILED`/`PARSE_FAILED` as **safe-mode UI disable, never identity.**
-Log the selected source per version so the verifier explains *why* a version is identity.
+`MissingMetadata`/`DownloadFailed`/`ParseFailed` are **safe-mode UI-disable, never identity**, so a
+transient network failure on a genuinely obfuscated version no longer silently runs against wrong
+names. `MappingsLoadStatesTest` covers every branch.
 
-### G3 — "Supports 1.20.2+ and everything newer" is **asserted, not verified**  *(MEDIUM)*
+### G3 — "supports 1.20.2+" asserted, not verified — **RESOLVED (mechanism in place)**
 
-`ModernProfile.supports = isAtLeast(20,2)` and `McVersion` maps every unparseable/snapshot/calendar/
-far-future id to `NEWEST`, so the profile claims `1.22`, `1.40`, `25w10a`, and `26.1` alike. CI
-(`run-tests.ps1` → `MappingsResolutionTest`) only verifies bindings against a real `client.txt` for
-the single baseline `1.21.4`. The broad claim rests on the `NEWEST` fallback, not evidence — and the
-verifier already shows optional groups degrading from `1.21.6+`/`1.21.9+`, so the README's "everything
-newer works with no code change" overstates reality.
+`VersionVerify` resolves each profile's bindings/hooks against real `client.txt` and emits a
+machine-readable support matrix; `VersionMatrixTest` re-resolves the committed `CORE-OK` rows so the
+claim is regression-protected rather than resting on the newest-version fallback. The CI version-verify
+lane runs it on a schedule against cached mappings.
 
-**Fix:** make the verifier authoritative and commit its output as a support matrix (see §5).
+### G4 — calendar (26.x) releases parsed as "newest" on identity mappings — **RESOLVED**
 
-### G4 — Calendar releases (26.x) parse as "newest" and run on identity mappings  *(MEDIUM)*
-
-`McVersion`'s regex requires a literal `1.` prefix, so `26.1`/`26.1.2` fail to parse exactly like
-snapshots → `NEWEST` → claimed by `ModernProfile`. `McVersion` cannot **order** them (they are
-indistinguishable from a snapshot sentinel), which blocks any calendar-specific profile selection.
-
-**Fix:** teach `McVersion` the calendar scheme as a distinct, orderable family (see §4).
-
----
+`McVersion` recognises the calendar scheme as a distinct, orderable family, so a calendar-era identity
+profile owns 26.x and is selected ahead of the broad modern profile; the identity-runtime path verifies
+against the client jar's class metadata (there is no `client.txt`) and bypasses download entirely.
 
 ## 3. Mappings storage & licensing — the proposal, corrected
 
-> The user's instinct ("collect all release obfuscation mappings, then work out the agent per
-> version") is the right *workflow*. But **committing the raw `client.txt` files is exactly what
-> Mojang's license forbids**, and that changes the storage shape. The good news: a *derived*
-> approach gives you the same benefit, legally and at a fraction of the size.
+> Collecting all release obfuscation mappings and working out the agent per version is the right
+> *workflow*. But **committing the raw `client.txt` files is what Mojang's license forbids**, which
+> shapes the storage model. A *derived* approach gives the same benefit, legally and far smaller.
 
 ### 3.1 The license (researched, high-confidence)
 
@@ -130,145 +111,101 @@ Every modern `client.txt` carries this header verbatim:
 > unmodified.** … Use and modification … is governed by the Minecraft EULA."
 
 - **Committing raw, complete `client.txt` into git = redistribution of "complete and unmodified"
-  mappings = the prohibited act.** Pushing to a remote *is* distribution. The license has **no
-  private-repo carve-out**; a private repo only lowers enforcement likelihood, it does not make it
-  compliant. (Forge/cpw's official stance: do not redistribute the maps; "development purposes" is
-  ambiguous and untested.)
+  mappings = the prohibited act.** Pushing to a remote *is* distribution; there is no private-repo
+  carve-out (a private repo only lowers enforcement likelihood).
 - A **derived, minimal, reformatted slice** (only the classes/members the active profiles reference,
-  emitted in a non-ProGuard format) is neither "complete" nor "unmodified" — the property that keeps
-  it defensible. This is exactly what Parchment does (ships only derived data) and what Fabric Loom
-  does (downloads + caches the raw maps at build time, never vendors them).
-- Size reality: ~39 release `client.txt` files since 1.14.4 ≈ **~299 MB raw** (~43 MB even after
-  git's zlib compression) of permanently-churning history if committed. A profile-scoped slice is a
-  few hundred KB.
-- Fully libre alternative: **Fabric Yarn / intermediary is CC0** and *can* be committed freely — but
-  it gives stable *Yarn* names, not Mojang's exact official names. Use it only if the agent does not
-  need exact Mojmap names (it currently does, because the bindings are written in Mojmap).
+  emitted in a non-ProGuard format) is neither "complete" nor "unmodified" — the property that keeps it
+  defensible. This is what Parchment ships and what Fabric Loom does (download + cache at build time,
+  never vendor).
+- Size reality: ~39 release `client.txt` files since 1.14.4 ≈ ~299 MB raw (~43 MB even after git's
+  zlib compression) of permanently-churning history if committed. A profile-scoped slice is a few
+  hundred KB.
+- Fully libre alternative: **Fabric Yarn / intermediary is CC0** and can be committed — but it gives
+  Yarn names, not Mojang's exact official names. Use it only if the agent does not need exact Mojmap
+  names (it currently does, because the bindings are written in Mojmap).
 
-> This is engineering research, not legal advice. If the repo is ever distributed publicly or the
-> stakes are high, have a lawyer review the plan to commit derived slices. Put the verbatim license
-> header in `docs/MAPPINGS_LICENSE.md` so future contributors understand the constraint.
+> Engineering research, not legal advice. If the repo is distributed publicly, have a lawyer review the
+> plan to commit derived slices.
 
-### 3.2 Recommended three-layer storage model
+### 3.2 Three-layer storage model
 
 | Layer | What | Committed? | Why |
 |---|---|---|---|
-| **1. Version matrix** | `config/minecraft-versions.json` — per version: `id`, `releaseTime`, `metadataUrl`, `mappingKind` (`client_mappings`/`identity`), `client.txt` `sha1`+`size`, selected `profileId`, per-`FeatureGroup` status, per-`HookKind` status, `verifiedAt` | **Yes** | Pure factual metadata copied from Mojang's manifest. Safe, tiny, diffable, the evidence record. |
-| **2. Full `client.txt` cache** | downloaded on demand, verified against the committed `sha1`, kept under `build/verify/...` | **No (gitignored)** | This is the "complete and unmodified" file the license forbids redistributing. Treat as a build artifact, like Loom does. Never package into the agent jar. |
-| **3. Derived minimal slice** | generated: only the classes/members the active profiles reference, reformatted (Tiny v2 or a compact JSON), tagged with source `id`+`sha1` | **Yes (after the licensing call above)** | Lets offline tests resolve bindings without the raw map. Few hundred KB. Reproducible from layer 1 + 2. |
+| **1. Version matrix** | `config/minecraft-versions.json` — per version: `id`, `releaseTime`, `metadataUrl`, `mappingKind`, `client.txt` `sha1`+`size`, selected `profileId`, per-`FeatureGroup` + per-`HookKind` status, `verifiedAt` | **Yes** | Pure factual metadata from Mojang's manifest. Tiny, diffable, the evidence record. |
+| **2. Full `client.txt` cache** | downloaded on demand into `versions/<id>/client.txt`, verified against the manifest `sha1`+`size` | **No (gitignored)** | The "complete and unmodified" file the license forbids redistributing. A build artifact, like Loom's cache. Never packaged into the jar. |
+| **3. Derived minimal slice** | generated: only the classes/members the active profiles reference, reformatted, tagged with source `id`+`sha1` | **Yes (after the licensing call)** | Lets offline tests resolve bindings without the raw map. Few hundred KB. Reproducible from layers 1+2. |
 
-So the user's "save all mappings into the repo" becomes: **save the matrix (always) and the derived
-slices (after the licensing call); cache the raw maps but never commit them.** You still get
-"work out the agent per version from the mappings" — the generator in §5 reads the cached raw maps.
+So "save all mappings into the repo" becomes: save the matrix (always) and the derived slices (after the
+licensing call); cache the raw maps but never commit them.
 
 ### 3.3 The 2026 obfuscation cliff — gate identity on version, not on a missing key
 
 Researched, high-confidence:
 
-- Minecraft Java moved to **calendar versioning** in the Spring 2026 drop. Live manifest (2026-06-02):
-  `latest.release = 26.1.2`, `latest.snapshot = 26.2-pre-3`. `1.21.11` (2025-12-09) was the last `1.x`
-  release.
-- **Starting `26.1-snapshot-1` (2025-12-16), Mojang stopped obfuscating the client/server jars.**
-  `26.x` version JSONs have only `{client, server}` downloads — **no** `client_mappings`/
-  `server_mappings`. The shipped jar uses Mojang's official names at runtime; intermediary ceases to
-  exist for `26.x` (confirmed by Mojang's "Removing obfuscation in Java Edition", the Fabric team, and
-  the Minecraft Wiki). `26.x` also requires **Java 25** (`java-runtime-epsilon`).
+- Minecraft Java moved to **calendar versioning** in the Spring 2026 drop. `1.21.11` (2025-12-09) was
+  the last `1.x` release.
+- **Starting `26.1-snapshot-1` (2025-12-16), Mojang stopped obfuscating the client/server jars.** `26.x`
+  version JSONs carry only `{client, server}` downloads — no `client_mappings`/`server_mappings`. The
+  shipped jar uses official names at runtime; intermediary ceases to exist for `26.x`. `26.x` also
+  requires **Java 25**.
 
-**Therefore the project's rule "no `client_mappings` ⇒ identity/Mojmap runtime" is correct only for
-versions ≥ 26.1.** For every version `19w36a … 1.21.11` the jar is genuinely obfuscated and ships
-`client_mappings`; there, a missing/failed mapping must be an **error (safe-mode)**, never identity.
-The fix in G2 (typed `MappingSource`) plus a version check (`id ≥ 26.1` **or** `releaseTime ≥
-2025-12-16`) makes this robust. Do not rely on the absence of the key alone — a transient download
-failure on an old version would otherwise be misread as "unobfuscated".
+Therefore "no `client_mappings` ⇒ identity/Mojmap runtime" is correct **only for versions ≥ 26.1**. For
+every version `19w36a … 1.21.11` the jar is genuinely obfuscated and ships `client_mappings`; there a
+missing/failed mapping must be an **error (safe-mode)**, never identity. The typed `MappingSource` plus
+the version check (`id ≥ 26.1` / `releaseTime ≥ 2025-12-16`) implement exactly this — a transient
+download failure on an old version is `DownloadFailed`, not "unobfuscated".
 
-## 4. `McVersion` should recognise three coexisting ID families
+## 4. The mappings integrity controls (implemented)
 
-A correct parser must handle all three, and must **order by `releaseTime`, not lexically** (because
-`26.1` is newer than `1.21.11` despite the smaller-looking number):
+The `Obfuscated`-yielding download path in `MappingProvider`:
 
-1. Old weekly snapshots: `\d\dw\d\d[a-z]` (e.g. `24w44a`, **still emitted in 2026** as `26w14a`).
-2. Old releases/pre/rc: `1.x`, `1.x.y`, `1.x-preN`, `1.x-rcN` (no hyphen before the number).
-3. New calendar: `YY.drop[.patch]` and `YY.drop-snapshot-N` / `YY.drop-pre-N` / `YY.drop-rc-N`
-   (note the **hyphens** in `-pre-`/`-rc-`/`-snapshot-`, unlike the old `-pre1`).
+- reads `downloads.client_mappings.sha1` + `size` from the version JSON;
+- enforces **HTTPS-only** (rejects a non-`https` URL before any request) and `followRedirects(NORMAL)`;
+- downloads to a sibling **temp file**, verifies status + byte count + SHA-1, then
+  `Files.move(ATOMIC_MOVE, REPLACE_EXISTING)` onto `versions/<id>/client.txt` — so a killed JVM or a
+  dropped connection can never leave a truncated, silently-accepted cache;
+- on any mismatch: delete the temp file and yield `DownloadFailed` (safe-mode).
 
-Today `McVersion` only matches family 2's release form and collapses everything else to a single
-`NEWEST` sentinel, so it cannot tell a calendar release from a snapshot from garbage. Extend it to
-recognise the calendar family as a distinct, orderable `McVersion` so a `CalendarIdentity_26_1_plus`
-profile can own it and be selected before `ModernProfile`. Keep snapshots/garbage as "experimental,
-assume newest" but only let the open-ended fallback claim them after the matrix has verified at least
-the current latest release.
+The `IdentityRuntime` (26.x) path never touches the network. Premain reads only an **already-cached**
+`client.txt` (no IO on the premain thread); a missing cache this run drops to `NoopNetworkUi` and a
+background prefetch warms the next launch. `MappingsIntegrityTest` covers SHA-1 mismatch → safe-mode +
+cache deleted, `http://` rejected, redirect followed, size-mismatch-before-hashing, and the identity
+bypass.
 
-## 5. Target architecture: evidence-driven, one-command version addition
+## 5. Profile composition
 
-Make the verifier authoritative and reduce "add a version" to a single idempotent command.
+Profiles are composed from small per-`FeatureGroup` binding **fragments** + a `supports()` window
+rather than one monolithic table. Introduce a narrow window **only where the verifier proves drift**
+(do not pre-create from guesses). Current windows reflect real verifier evidence:
 
-### 5.1 Profile composition (split the 281-line monolith)
-
-`ModernProfile` will accrete drift exceptions forever as one table. Split into small per-`FeatureGroup`
-binding **fragments** and compose them per version window:
-
-```
-CoreBindings           DrawingBindings      ToastBindings
-AvatarBindings         WorldHostingBindings DirectConnectBindings
-TextureIconBindings    SoundBindings        HookBindings
-```
-
-A profile becomes "pick the fragment variant per group + a `supports()` range". Introduce a narrow
-window **only where the verifier proves drift** (do not pre-create from guesses). Given current
-verifier evidence:
-
-- `Modern_1_20_2_to_1_21_5` — full modern, before texture/blit drift.
-- `Modern_1_21_6_to_1_21_8` — `GuiGraphics` blit / `RenderType.guiTextured` → `RenderPipelines.GUI_TEXTURE`
-  drift, and the 1.21.6 "drawString needs explicit alpha" change, isolated.
-- `Modern_1_21_9_to_1_21_11` — avatar/operator/input-hook drift isolated.
-- `CalendarIdentity_26_1_plus` — identity runtime; verify signatures against the **client jar's class
-  metadata**, not `client.txt` (there is none).
+- a full-modern window before the texture/blit drift;
+- a `GuiGraphics` blit / `RenderType.guiTextured` → `RenderPipelines.GUI_TEXTURE` drift window (and the
+  1.21.6 "drawString needs explicit alpha" change), isolated;
+- an avatar/operator/input-hook drift window, isolated;
+- the calendar-era identity window (verified against the client jar's class metadata).
 
 Keep the text/fill primitives in CORE (so safe-mode triggers if they truly break) but keep
-`blit`/textured-icon members in `TEXTURE_ICONS` so icon-API churn degrades to pixel icons rather than
-disabling the panel — this is already the grouping and must be preserved through the split.
+`blit`/textured-icon members in their own group so icon-API churn degrades to pixel icons rather than
+disabling the panel.
 
-### 5.2 The committed support matrix + CI gate
+## 6. Runbook: "add Minecraft version X"
 
-`VersionVerify` should emit a machine-readable `config/minecraft-versions.json` (the §3.2 layer 1),
-and CI should:
-
-1. Read the matrix, download each version's `client.txt`, verify `sha1`, regenerate the matrix.
-2. **Fail** the build when a version marked supported has a `CORE`-group or required-`HookKind`
-   resolution failure, **or** when a version that previously bound a CORE member now cannot.
-3. **Warn (not fail)** on non-CORE degradations and update the matrix — preserving the
-   graceful-degradation contract while making CORE loss a hard stop.
-
-This is the OpenAPI-`oasdiff` pattern applied to mappings: the verifier already computes per-version
-per-group resolve status; committing it and diffing it turns "supports 1.20.2+" from a claim into a
-regression-protected fact.
-
-### 5.3 Codegen, not hand-typing
-
-Add a `tools/` generator that, given a cached `client.txt`, resolves every active `MemberRef` and
-emits (a) the matrix row, (b) the derived slice, and (c) for a *new* window, a fragment skeleton
-pre-filled with the resolvable bindings and `TODO` markers only on the members that failed to resolve.
-(This mirrors how multi-version mod libraries generate per-version holders from mappings, and the repo
-already has a `tools/` dir hosting `IconGen`/`PreviewGen`.)
-
-## 6. Runbook: "add Minecraft version X" (target flow)
-
-1. `add-version.ps1 X` → fetch `version_manifest_v2.json`, find X, resolve `client_mappings.url`
-   (or detect identity when absent **and** `X ≥ 26.1`).
-2. Download + cache `client.txt` under `build/verify/...`; verify `sha1`.
-3. Run the verifier; regenerate `config/minecraft-versions.json` and the derived slice.
+1. Fetch `version_manifest_v2.json`, find X, resolve `client_mappings.url` (or detect identity when
+   absent **and** `X ≥ 26.1`).
+2. Download + cache `client.txt`; the provider verifies `sha1`+`size`.
+3. Run `verify-versions.ps1`; regenerate `config/minecraft-versions.json` (and the derived slice).
 4. Read the verdict:
    - **CORE + hooks resolve cleanly** → the only change is the matrix row + widening the existing
-     `supports()` range. No profile hand-edits.
+     `supports()` window. No profile hand-edits.
    - **Drift flagged in group Z** → hand-edit only fragment Z (or add a narrow window), re-run.
-5. `run-tests.ps1` (offline) must stay green; the CI matrix gate must pass.
+5. `gradlew --offline test` must stay green; the CI matrix gate must pass.
 
-## 7. Quick checklist when touching versions
+## 7. Checklist when touching versions
 
-- [ ] No new obfuscated literal names — everything goes through `Mappings`/`MemberRef`.
+- [ ] No new obfuscated literal names — everything goes through `MappingTable`/`MemberRef`.
 - [ ] No new `CORE` binding unless the overlay genuinely cannot draw without it.
 - [ ] No raw `client.txt` committed; only the matrix (+ derived slice after the licensing call).
-- [ ] Identity is chosen only when proven (`<id>.json` has no `client_mappings` AND `id ≥ 26.1`).
+- [ ] Identity chosen only when proven (`<id>.json` has no `client_mappings` AND `id ≥ 26.1`).
 - [ ] `McVersion` orders the version correctly (by family/releaseTime, not lexically).
 - [ ] Verifier matrix updated; CI gate green; README version wording matches the matrix.
 
