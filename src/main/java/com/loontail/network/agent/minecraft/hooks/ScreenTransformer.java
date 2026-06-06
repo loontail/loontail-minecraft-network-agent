@@ -2,11 +2,13 @@ package com.loontail.network.agent.minecraft.hooks;
 
 import com.loontail.network.agent.AgentLog;
 import com.loontail.network.agent.minecraft.version.HookKind;
+import com.loontail.network.agent.minecraft.version.loader.MappingResolverNotReadyException;
 
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -45,17 +47,38 @@ public final class ScreenTransformer implements ClassFileTransformer {
     public record Hook(String name, String descriptor, HookKind kind) {
     }
 
-    /** Obfuscated internal class name ({@code a/b/C}) → methods to instrument. */
-    private final Map<String, List<Hook>> targets;
+    /**
+     * Runtime internal class name ({@code a/b/C}) → methods to instrument. Resolved lazily and
+     * memoized: under Fabric/Quilt the names come from the loader's mapping resolver, which is not
+     * usable at premain (it boots with the game), so target computation is deferred to the first class
+     * transform that succeeds — still well before Minecraft's Screen classes load.
+     */
+    private final Supplier<Map<String, List<Hook>>> targetsSupplier;
+    private volatile Map<String, List<Hook>> targets;
 
+    /** Eager targets (already resolved) — used by tests and a ready-at-construction namespace. */
     public ScreenTransformer(Map<String, List<Hook>> targets) {
         this.targets = targets;
+        this.targetsSupplier = () -> targets;
+    }
+
+    /**
+     * Deferred targets: the supplier is invoked on the first transform and memoized. It may throw
+     * {@link MappingResolverNotReadyException} while the loader's mappings are not yet available; the
+     * transform is then skipped and a later class load retries.
+     */
+    public ScreenTransformer(Supplier<Map<String, List<Hook>>> targetsSupplier) {
+        this.targetsSupplier = targetsSupplier;
     }
 
     @Override
     public byte[] transform(ClassLoader loader, String className, Class<?> classBeingRedefined,
                             ProtectionDomain protectionDomain, byte[] classfileBuffer) {
-        List<Hook> hooks = targets.get(className);
+        Map<String, List<Hook>> resolved = resolveTargets();
+        if (resolved == null) {
+            return null; // loader mappings not ready yet — a later class load retries
+        }
+        List<Hook> hooks = resolved.get(className);
         if (hooks == null) {
             return null;
         }
@@ -68,6 +91,29 @@ public final class ScreenTransformer implements ClassFileTransformer {
         } catch (Throwable failure) {
             // Never break class loading; just leave the class untouched.
             AgentLog.HOOKS.warn("Failed to instrument " + className + "; some UI hooks disabled", failure);
+            return null;
+        }
+    }
+
+    /**
+     * The memoized targets, computed on first use. Returns {@code null} (skip this class, retry on the
+     * next) while the loader's mapping resolver is not yet ready; any other supplier outcome is memoized.
+     */
+    private Map<String, List<Hook>> resolveTargets() {
+        Map<String, List<Hook>> resolved = targets;
+        return resolved != null ? resolved : computeTargets();
+    }
+
+    private synchronized Map<String, List<Hook>> computeTargets() {
+        if (targets != null) {
+            return targets;
+        }
+        try {
+            Map<String, List<Hook>> resolved = targetsSupplier.get();
+            targets = resolved;
+            AgentLog.HOOKS.info("Instrumentation targets resolved (" + resolved.size() + " class(es))");
+            return resolved;
+        } catch (MappingResolverNotReadyException notReady) {
             return null;
         }
     }

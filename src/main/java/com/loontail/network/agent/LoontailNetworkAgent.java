@@ -150,8 +150,11 @@ public final class LoontailNetworkAgent {
                 return disabled();
             }
             LoaderNaming mappings = loaded.table();
+            // Defer Hooks.targets to the first transform: under Fabric/Quilt the intermediary names
+            // come from the loader's mapping resolver, which is not usable yet at premain (it boots
+            // with the game). The transformer retries until it is ready — still before Screen loads.
             instrumentation.addTransformer(
-                    new ScreenTransformer(Hooks.targets(mappings, profile.hooks())), false);
+                    new ScreenTransformer(() -> Hooks.targets(mappings, profile.hooks())), false);
             MinecraftBridge bridge = new MinecraftBridge(profile, mappings);
             NetworkOverlay overlay = new NetworkOverlay(bridge);
             // Bridge-init is owned by the hook dispatcher: it binds at the first render-enter using
