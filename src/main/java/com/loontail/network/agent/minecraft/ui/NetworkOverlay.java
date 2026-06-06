@@ -50,11 +50,11 @@ public final class NetworkOverlay implements NetworkUi {
     private ModalKind modal = ModalKind.NONE;
     private Rect modalPanel = new Rect(0, 0, 0, 0);
     private final List<Hotspot> hotspots = new ArrayList<>();
+    private final Widgets.Scroll scrollState = new Widgets.Scroll();
+    private Widgets widgets;
     private int mouseX = -1;
     private int mouseY = -1;
     private boolean searchFocused;
-    private int scroll;
-    private int maxScroll;
 
     public NetworkOverlay(McClient bridge) {
         this.bridge = bridge;
@@ -87,6 +87,7 @@ public final class NetworkOverlay implements NetworkUi {
             hotspots.clear();
             this.mouseX = mouseX;
             this.mouseY = mouseY;
+            this.widgets = new Widgets(canvas, mouseX, mouseY, this::addHotspot, icons, scrollState);
 
             canvas.pushLayer(LAYER_Z);
             try {
@@ -121,119 +122,35 @@ public final class NetworkOverlay implements NetworkUi {
         hotspots.add(new Hotspot(bounds, enabled, onClick));
     }
 
-    /**
-     * A labelled dark Minecraft-style button: a hard frame, a flat face (brighter when
-     * primary or hovered) and a 1px top-highlight / bottom-shadow bevel. Monochrome —
-     * hierarchy comes from face brightness, not colour. Draws and hit-tests.
-     */
     void button(Surface canvas, Rect rect, String label, boolean primary, boolean enabled,
                 Runnable onClick) throws Exception {
-        boolean hovered = enabled && hover(rect);
-        int face = !enabled ? Theme.BTN_DISABLED
-                : primary ? (hovered ? Theme.BTN_PRIMARY_HOVER : Theme.BTN_PRIMARY)
-                : (hovered ? Theme.BTN_HOVER : Theme.BTN);
-        canvas.bevelBox(rect.x(), rect.y(), rect.width(), rect.height(), face, Theme.FRAME,
-                enabled ? Theme.BEVEL_LIGHT : 0, enabled ? Theme.BEVEL_DARK : 0);
-        canvas.textCentered(canvas.ellipsize(label, rect.width() - 6), rect.centerX(),
-                rect.y() + (rect.height() - 8) / 2, enabled ? Theme.TEXT : Theme.TEXT_MUTED);
-        if (enabled && onClick != null) {
-            addHotspot(rect, true, onClick);
-        }
+        widgets.button(rect, label, primary, enabled, onClick);
     }
 
-    /**
-     * A minimal icon button (✕ and the like) — NOT a Minecraft button: just the glyph
-     * with a hover highlight, no frame or bevel. A "✕" glyph uses the close icon.
-     */
     void iconButton(Surface canvas, Rect rect, String glyph, boolean enabled, Runnable onClick)
             throws Exception {
-        boolean hovered = enabled && hover(rect);
-        if (hovered) {
-            canvas.rect(rect.x(), rect.y(), rect.width(), rect.height(), Theme.BTN_HOVER);
-        }
-        int color = !enabled ? Theme.TEXT_DISABLED : hovered ? Theme.TEXT : Theme.TEXT_MUTED;
-        if ("✕".equals(glyph)) {
-            icons.draw(canvas, "close", rect.centerX(), rect.centerY(), 10, color);
-        } else {
-            canvas.textCentered(glyph, rect.centerX(), rect.y() + (rect.height() - 8) / 2, color);
-        }
-        if (enabled && onClick != null) {
-            addHotspot(rect, true, onClick);
-        }
+        widgets.iconButton(rect, glyph, enabled, onClick);
     }
 
-    /**
-     * A settings row: a label on the left and a sharp on/off toggle switch on the
-     * right. The whole row is clickable (and hover-highlights). Monochrome — on shows a
-     * light track with a dark knob on the right, off a dark track with a light knob left.
-     */
     void toggleSwitch(Surface canvas, Rect row, String label, boolean on, Runnable onToggle)
             throws Exception {
-        int pad = Theme.PAD;
-        boolean hovered = hover(row);
-        if (hovered) {
-            canvas.rect(row.x() + 4, row.y(), row.width() - 8, row.height(), Theme.ROW_HOVER);
-        }
-        int trackW = 28;
-        int trackH = 16;
-        int trackX = row.right() - pad - trackW;
-        int trackY = row.y() + (row.height() - trackH) / 2;
-        int labelX = row.x() + pad;
-        canvas.textClipped(label, labelX, row.y() + (row.height() - 8) / 2, trackX - labelX - 8,
-                hovered ? Theme.TEXT : Theme.TEXT_MUTED);
-        // Track: a hard frame around a face whose brightness flips with state.
-        canvas.rect(trackX, trackY, trackW, trackH, Theme.FRAME);
-        canvas.rect(trackX + 1, trackY + 1, trackW - 2, trackH - 2, on ? Theme.SWITCH_ON : Theme.FIELD);
-        // The knob (a chunky thumb) slides left (off) / right (on), in the shade
-        // opposite the track so it stays crisp against the flipping track.
-        int knob = trackH - 4;
-        int knobY = trackY + 2;
-        int knobX = on ? trackX + trackW - 2 - knob : trackX + 2;
-        canvas.rect(knobX, knobY, knob, knob, on ? Theme.SWITCH_KNOB_ON : Theme.SWITCH_KNOB_OFF);
-        addHotspot(row, true, onToggle);
+        widgets.toggleSwitch(row, label, on, onToggle);
     }
 
-    /** The search field for the friends modal: draws text/placeholder/caret, focus on click. */
     void searchField(Surface canvas, Rect rect) throws Exception {
-        canvas.panel(rect.x(), rect.y(), rect.width(), rect.height(), Theme.FIELD,
-                searchFocused ? Theme.FOCUS : Theme.BORDER);
-        int textX = rect.x() + 6;
-        int textY = rect.y() + (rect.height() - 8) / 2;
-        String query = data.query == null ? "" : data.query;
-        if (query.isEmpty() && !searchFocused) {
-            canvas.textClipped(Lang.t("loontail.network.find.placeholder"), textX, textY,
-                    rect.width() - 12, Theme.TEXT_FAINT);
-        } else {
-            String shown = canvas.ellipsize(query, rect.width() - 12);
-            canvas.text(shown, textX, textY, Theme.TEXT);
-            if (searchFocused) {
-                canvas.rect(textX + canvas.textWidth(shown) + 1, textY - 1, 1, 10, Theme.TEXT);
-            }
-        }
-        addHotspot(rect, true, () -> searchFocused = true);
+        widgets.searchField(rect, data.query, searchFocused, () -> searchFocused = true);
     }
 
     void setContentHeight(int contentHeight, int viewHeight) {
-        maxScroll = Math.max(0, contentHeight - viewHeight);
-        scroll = clamp(scroll, 0, maxScroll);
+        scrollState.setContentHeight(contentHeight, viewHeight);
     }
 
     int scroll() {
-        return scroll;
+        return scrollState.scroll();
     }
 
-    /** A thin scrollbar on the right edge of {@code view} when content overflows. */
     void scrollbar(Surface canvas, Rect view, int contentHeight) throws Exception {
-        if (contentHeight <= view.height()) {
-            return;
-        }
-        // The scrollbar sits in the right padding (between the content edge and the
-        // panel border), so row buttons can align flush with the content right edge.
-        int trackX = view.right() - Theme.SCROLLBAR_W - 3;
-        int thumbHeight = Math.max(12, view.height() * view.height() / contentHeight);
-        int travel = view.height() - thumbHeight;
-        int thumbY = view.y() + (maxScroll == 0 ? 0 : travel * scroll / maxScroll);
-        canvas.rect(trackX, thumbY, Theme.SCROLLBAR_W, thumbHeight, Theme.SCROLLBAR);
+        widgets.scrollbar(view, contentHeight);
     }
 
     // --- Input (render thread) ---------------------------------------------
@@ -265,7 +182,7 @@ public final class NetworkOverlay implements NetworkUi {
         if (failed || !bridge.isReady() || !ourScreen(screen) || modal == ModalKind.NONE) {
             return false;
         }
-        scroll = clamp(scroll - (int) Math.signum(scrollY) * Theme.ROW_H, 0, maxScroll);
+        scrollState.scrollBy((int) Math.signum(scrollY) * Theme.ROW_H);
         return true;
     }
 
@@ -338,8 +255,7 @@ public final class NetworkOverlay implements NetworkUi {
 
     void openModal(ModalKind kind) {
         modal = kind;
-        scroll = 0;
-        maxScroll = 0;
+        scrollState.reset();
         searchFocused = false;
         if (kind != ModalKind.NONE) {
             reload();
@@ -447,10 +363,6 @@ public final class NetworkOverlay implements NetworkUi {
         } catch (Throwable failure) {
             AgentLog.UI.debug("UI action error: " + failure);
         }
-    }
-
-    private static int clamp(int value, int min, int max) {
-        return Math.max(min, Math.min(max, value));
     }
 
     private void fail(String where, Throwable failure) {

@@ -86,6 +86,9 @@ com/loontail/network/agent/minecraft/ui/Theme$1.class
 com/loontail/network/agent/minecraft/ui/Theme.class
 com/loontail/network/agent/minecraft/ui/Toasts.class
 com/loontail/network/agent/minecraft/ui/UiText.class
+com/loontail/network/agent/minecraft/ui/Widgets$Hotspots.class
+com/loontail/network/agent/minecraft/ui/Widgets$Scroll.class
+com/loontail/network/agent/minecraft/ui/Widgets.class
 com/loontail/network/agent/minecraft/ui/WorldControls.class
 com/loontail/network/agent/minecraft/ui/WorldModal.class
 com/loontail/network/agent/minecraft/version/
