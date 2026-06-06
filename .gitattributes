@@ -1,0 +1,22 @@
+# Force LF on every text file regardless of OS. Without this, Windows clones
+# (and the Windows CI runner) check out CRLF, which trips Biome's formatter
+# and any other tool that expects POSIX line endings.
+* text=auto eol=lf
+
+# Gradle wrapper scripts: the .bat must stay CRLF, the POSIX script must stay LF + executable.
+gradlew      text eol=lf
+gradlew.bat  text eol=crlf
+
+# Binary files: leave alone, never normalize.
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.zip   binary
+*.jar   binary
+*.class binary
+
+# npm lockfile must round-trip verbatim — keep as LF (already covered by the
+# wildcard above, listed explicitly so future tooling doesn't second-guess it).
+package-lock.json text eol=lf

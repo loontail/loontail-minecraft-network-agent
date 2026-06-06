@@ -14,18 +14,24 @@
     "clean": "tsx scripts/clean.ts",
     "typecheck": "tsc --noEmit",
     "lint": "biome check ./scripts",
+    "lint:fix": "biome check --write ./scripts",
     "format": "biome format --write ./scripts",
     "test": "node --import tsx/esm --test scripts/lib/args.test.ts scripts/lib/agent.test.ts scripts/lib/smoke.test.ts scripts/lib/mojang.test.ts",
     "test:gradle": "tsx scripts/gradle.ts --offline --console=plain test",
     "verify:versions": "tsx scripts/verify-versions.ts",
-    "verify:nextgen": "tsx scripts/verify-nextgen-jar.ts"
+    "verify:nextgen": "tsx scripts/verify-nextgen-jar.ts",
+    "prepare": "husky"
   },
   "dependencies": {
     "@loontail/minecraft-kit": "0.8.14"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",
+    "@commitlint/cli": "^19.5.0",
+    "@commitlint/config-conventional": "^19.5.0",
     "@types/node": "^20.14.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^15.2.0",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"
   }
