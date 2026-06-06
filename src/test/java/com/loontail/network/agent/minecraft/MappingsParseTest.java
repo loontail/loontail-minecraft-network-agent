@@ -60,6 +60,16 @@ class MappingsParseTest {
             assertThrows(() -> mappings.runtimeField(LEVEL, "gameTime"),
                     "members of a non-kept class are not stored");
 
+            // Method return types are recorded so the intermediary namespace can rebuild the
+            // full official descriptor (object return and void are both captured).
+            MappingTable table = (MappingTable) mappings;
+            assertEquals("net.minecraft.client.Minecraft", table.mojReturnType(MINECRAFT, "getInstance()"),
+                    "records the object return type");
+            assertEquals("void", table.mojReturnType(MINECRAFT, "fill(int,int,int,int,int)"),
+                    "records the void return type");
+            assertThrows(() -> table.mojReturnType(MINECRAFT, "noSuch()"),
+                    "no recorded return type throws");
+
             // A real (non-identity) table throws on a miss instead of echoing the name.
             assertThrows(() -> mappings.runtimeClass("net.minecraft.Nope"), "unmapped class throws");
             assertThrows(() -> mappings.runtimeMethod(MINECRAFT, "noSuch()"), "unmapped method throws");

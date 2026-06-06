@@ -29,6 +29,9 @@ public final class MappingTable implements LoaderNaming {
     private static final class ClassEntry {
         final Map<String, String> methods = new HashMap<>();
         final Map<String, String> fields = new HashMap<>();
+        /** Mojmap return type per method signature — kept so the intermediary namespace can
+         *  rebuild the full official descriptor (see {@link #mojReturnType}). */
+        final Map<String, String> methodReturns = new HashMap<>();
     }
 
     private final Map<String, String> classObf = new HashMap<>();
@@ -130,7 +133,13 @@ public final class MappingTable implements LoaderNaming {
             int nameStart = decl.lastIndexOf(' ', paren);
             String name = decl.substring(nameStart + 1, paren);
             String params = decl.substring(paren + 1, decl.indexOf(')'));
-            entry.methods.put(name + "(" + params + ")", obf);
+            String signature = name + "(" + params + ")";
+            entry.methods.put(signature, obf);
+            // Record the Mojmap return type: Fabric's MappingResolver keys methods by their FULL
+            // descriptor, so the intermediary namespace must rebuild params + return before remapping.
+            if (nameStart > 0) {
+                entry.methodReturns.put(signature, decl.substring(0, nameStart).trim());
+            }
         }
     }
 
@@ -173,6 +182,21 @@ public final class MappingTable implements LoaderNaming {
             throw new IllegalStateException("unmapped field: " + mojClass + "#" + fieldName);
         }
         return obf;
+    }
+
+    /**
+     * The Mojmap return type recorded for a parsed method signature — e.g. {@code "void"} or
+     * {@code "net.minecraft.client.gui.GuiGraphics"} — or throw if none was recorded. The
+     * intermediary loader namespace uses it to rebuild the complete official method descriptor
+     * (params plus return type), which Fabric's {@code MappingResolver} requires to remap a method.
+     */
+    public String mojReturnType(String mojClass, String signature) {
+        ClassEntry entry = members.get(mojClass);
+        String type = entry == null ? null : entry.methodReturns.get(signature);
+        if (type == null) {
+            throw new IllegalStateException("no recorded return type: " + mojClass + "#" + signature);
+        }
+        return type;
     }
 
     /** The bare method name from a {@code "name(params)"} Mojmap signature. */
