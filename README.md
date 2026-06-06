@@ -86,7 +86,7 @@ window (hosting and joining still work, logged only).
 
 Player kick/op operated on the integrated server in the mod; in vanilla use the
 in-game `/op` and `/kick` commands. All network-side world settings (free join,
-friend-of-friend policy, stop hosting) work fully.
+friend-of-friend policy, allow commands) work fully.
 
 ## Code layout
 
@@ -191,8 +191,16 @@ at `docs/build/jar-entries.golden.txt` is the reference for the CI parity gate.
 Gradle wrapper cannot fetch its distribution. It does not apply relocation and must not
 be used as the shipped artifact.
 
-Offline checks: `run-tests.ps1` (the dependency-free `TestMain` suite) and
-`verify-versions.ps1` (the cross-version capability report + support matrix).
+Tests run under JUnit 5 on the Gradle `test` source set (test/build scope only —
+never in the shipped jar):
+
+```
+.\gradlew.bat --offline test   # Windows
+./gradlew --offline test       # Linux / macOS
+```
+
+`run-tests.ps1` is an offline fallback wrapper around the same suite;
+`verify-versions.ps1` produces the cross-version capability report + support matrix.
 
 ## Run
 

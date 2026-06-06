@@ -1,193 +1,124 @@
-# Architecture Overview (current, verified)
+# Architecture Overview
 
-Date: 2026-06-02
-Author: Claude (Opus) deep-audit pass — supplements `agent-architecture-audit.md` (Codex).
+This describes the **implemented** architecture of `loontail-minecraft-network-agent` as it stands
+today. The full, decision-by-decision reference is
+[`refactor/ARCHITECTURE-TARGET.md`](./refactor/ARCHITECTURE-TARGET.md) (the shape the global refactor
+was executed against and which the current code realises); each decision is recorded in
+[`refactor/ADRS.md`](./refactor/ADRS.md). This file is the short orientation; that one is the
+authority.
 
-This is the accurate, code-verified picture of how the agent is built **today**. It exists
-because `README.md` describes a UI architecture that no longer ships (native `Button`/`EditBox`
-widgets, classes `InGameNetworkUi`/`PanelRenderer`/`UiPalette`/`FriendsView`/`ActivityView`/
-`ManageView`). None of those classes exist anymore; treat this file as the reference until the
-README is rewritten (see `dead-code-inventory.md` and the doc-drift findings).
+The agent is a Java 21 `-javaagent` that overlays a friends/presence/join-via-relay network UI onto
+vanilla Minecraft, plus a pure-JDK networking core. It never replaces a Minecraft method, adds no
+native widgets, and cannot crash the game — every transform and injected hook is isolated in
+`catch(Throwable)`, and any binding/mapping/instrumentation failure disables only the affected feature
+(or the whole UI, falling back to a logging-only `NoopNetworkUi`).
 
-## What the agent is
+## Four logical modules (one Gradle source set, package-by-feature)
 
-A self-contained Java agent (`-javaagent:loontail-minecraft-network-agent.jar`) that embeds the
-Loontail Network (friends, presence, joining a friend's local world over a relay tunnel) into
-**vanilla** Minecraft, with no mod loader and no external window. It never crashes the game: every
-mapping/binding/instrumentation/UI/network failure degrades to "feature off", at worst the whole
-in-game UI off, never a crash and never a Swing/AWT window.
-
-~7,000 LOC of Java 21, JDK + Gson + ASM only. Built into a fat jar with the Java Agent manifest.
-
-## Package map
+There is no multi-project split. The "modules" are logical layers expressed as Java packages, and the
+dependency direction between them is enforced by `DependencyLawTest` (a reflective package scan) plus a
+CI grep — not by build boundaries.
 
 ```
-com.loontail.network
-  core/                         loader-agnostic network logic — ZERO Minecraft/ASM/instrument/Swing imports
-    api/        NetworkApiClient (async java.net.http) + Dtos + ApiException
-    signaling/  SignalingClient (server->client WS events) + ServerEventListener
-    relay/      HostRelay / GuestRelay / RelayManager / SocketWebSocketPump (TCP<->WS tunnel)
-    presence/   PresenceService (heartbeat + world-session lifecycle)
-    join/       JoinService (join flow)
-    model/      NetworkStatus, MinecraftSessionData
-    session/    NetworkSessionManager (in-memory token; never persisted/logged)
-    LoontailNetwork, NetworkConfig, MainThreadExecutor
-  agent/                        JVM-agent startup + orchestration
-    LoontailNetworkAgent (premain/agentmain), AgentClient (host/join state machine),
-    AgentConfig, AgentArgs, LaunchSession, AgentEventListener, Lang, AgentLog
-    minecraft/                  reflective bridge to obfuscated Minecraft
-      Mappings, MemberResolver, MinecraftBindings, MinecraftBridge
-      version/  MemberRef, MemberBinding, MemberKind, FeatureGroup, Capability,
-                HookKind, HookSpec, McVersion, VersionProfile, ModernProfile, VersionProfiles
-      hooks/    ScreenTransformer (ASM ClassFileTransformer), Hooks, LoontailHooks
-      ui/       NetworkOverlay (state/input controller) + EntryBar (entry-bar renderer)
-                + ModalShell (modal-shell renderer) + WorldControls (world-management),
-                Canvas, Theme, RowList, Rect, Icons,
-                OverlayModal + FriendsModal/ActivityModal/WorldModal, NetworkData,
-                Toasts, UiText, NetworkUi/NoopNetworkUi
+agent-runtime   com.loontail.network.agent
+                composition root + premain + lifecycle + config/log/i18n + controllers
+                  LoontailNetworkAgent (premain), AgentRuntime, Lifecycle,
+                  HostController, JoinController, AgentEventListener,
+                  AgentSettings, AgentLog, Lang, LaunchSession
+        │ depends ↓                                  │ depends ↓
+mc-adapter  …agent.minecraft (+ .ui)        net-core  com.loontail.network.core
+  the Minecraft-facing hexagon                pure-JDK transport + domain
+    ports: McClient, NetworkUi, Surface         port: NetworkApi
+    instrumentation: ScreenTransformer,         NetworkApiClient (HTTP impl)
+      LoontailHooks (ABI), HookDispatcher        RelayManager / GuestRelay / HostRelay /
+    reflection core: MinecraftBridge              SocketWebSocketPump
+      (+ capability adapters under ops/),        SignalingClient + SignalEventCodec
+      MemberResolver, MinecraftBindings,         PresenceService / JoinService /
+      MappingProvider + MappingTable              NetworkSessionManager
+    UI: NetworkOverlay, Widgets, modals,         value model: Dtos, NetworkStatus,
+      Canvas (Surface impl), Theme                 NetworkConfig
+    version (pure leaf): VersionProfile(s),      diagnostics port: Log
+      McVersion, MemberRef, FeatureGroup,
+      Capability, MemberBinding, HookKind
+        └──────────────┬─────────────────────────────┘
+                       ▼
+        vendored, relocated in the jar:
+          com.loontail.network.agent.shaded.gson  (JSON)
+          com.loontail.network.agent.shaded.asm   (bytecode)
+
+ts-harness  scripts/  — a separate hexagon (Biome-only); contract with the agent is
+                        the built jar path + JVM args + the Premain-Class manifest attribute.
 ```
 
-The core ↔ agent boundary is **verified intact**: no `net.minecraft`, `org.objectweb.asm`,
-`java.lang.instrument`, `javax.swing`, `java.awt`, or `net.fabricmc` imports anywhere under
-`core/` (grep-confirmed across all core files). Keep it that way.
+### The dependency law (acyclic, enforced)
 
-## The version seam (the heart of the design)
+| Module | May depend on |
+| --- | --- |
+| `version` (pure leaf) | nothing in the project (JDK `java.util`/`regex` only) |
+| `net-core` | JDK + vendored gson only — **no `agent` imports**, version-agnostic, loader-agnostic |
+| `mc-adapter` | `version`, `net-core` (its `NetworkApi` port + value model), vendored asm/gson |
+| `agent-runtime` | `mc-adapter` (ports `McClient`/`NetworkUi`), `net-core`, `version` |
+| `ts-harness` | the built jar on disk (path + manifest) — no Java source coupling |
 
-Everything that differs between Minecraft versions lives behind one seam so the rest of the agent
-is written against stable, version-independent keys:
+Key direction facts the law fixes (all now true in source):
 
-1. **`MemberRef`** — an enum of stable keys for every Minecraft member the UI touches
-   (a class, method, field, or constructor). `MinecraftBridge` and the hooks refer to Minecraft
-   *only* through these keys.
-2. **`VersionProfile`** (only impl: `ModernProfile`, claims `1.20.2+`) — binds each `MemberRef` to
-   that version's concrete **Mojmap** owner-class + signature (`bindings()`), and lists the methods
-   to instrument (`hooks()`). `VersionProfiles.select(McVersion)` returns the first profile that
-   `supports(...)` the running version, newest-narrowest first.
-3. **`Mappings`** — parses Mojang's per-version ProGuard `client.txt` and translates Mojmap names
-   to the installed version's **obfuscated** runtime names. Nothing obfuscated is hard-coded.
-4. **`MemberResolver`** — turns the profile's declarative `MemberBinding` table into live reflective
-   `Method`/`Field`/`Constructor`/`Class` handles (`MinecraftBindings`), translating names through
-   `Mappings` and loading classes with Minecraft's own class loader.
-5. **`MinecraftBridge`** — a typed reflective facade (`fill`, `drawString`, `toast`, `publishToLan`,
-   `connectToServer`, …) that the rest of the agent calls. It never exposes reflection or versions.
+- **`net-core` imports nothing from `agent`.** It logs through a core-owned `Log` port; `AgentLog`
+  implements it in `agent-runtime` and is injected at the root. (`DependencyLawTest.coreImportsNothingFromAgent`.)
+- **The UI depends on ports, not the concrete bridge.** `NetworkOverlay`/modals draw against the
+  `Surface` interface and reach Minecraft via the `McClient` port; `MinecraftBridge` is the sole impl
+  behind both. (`DependencyLawTest.uiDependsOnMcClientPortNotConcreteBridge`.)
+- **Instrumentation is isolated.** `ScreenTransformer` depends only on vendored asm + the `version`
+  enums/records. `LoontailHooks` is the one sanctioned static `INVOKESTATIC` ABI surface (injected
+  bytecode cannot be handed a reference); it delegates to an instance `HookDispatcher`.
 
-> **Why Mojmap as the stable key (not Fabric intermediary)?** The agent is a plain `-javaagent`
-> over vanilla; there is no Fabric loader / `MappingResolver` at runtime, and `client.txt` is the
-> only per-version mapping Mojang ships. The tradeoff: **Mojmap names drift across versions** more
-> than intermediary would, so `MemberRef` is "stable by verification", not "stable by construction".
-> The mitigation is the cross-version verifier + a committed support matrix (see
-> `versioning-and-mappings.md`).
+## Ports and adapters
 
-## Feature groups and safe-mode degradation
+- **`McClient`** (driven port) — the typed reflective facade the UI/controllers call. `MinecraftBridge`
+  is the sole impl, decomposed into per-`FeatureGroup` capability adapters under `…minecraft/ops/`
+  (`DrawOps`, `AvatarOps`, `HostOps`, `JoinOps`, …) behind the same facade. Tests inject an in-memory
+  fake instead of touching obfuscated classes.
+- **`NetworkUi`** (driving port) — the network→UI surface (`onConnected`/`refresh`/`toast`/…).
+  `NetworkOverlay` is the in-game impl; `NoopNetworkUi` the headless fallback. `refresh()` runs
+  synchronously on the caller; thread-safety comes from `NetworkData`'s volatile fields and concurrent
+  sets, not a marshalling boundary.
+- **`Surface`** (UI-internal port) — a narrow draw interface (`rect`/`text`/`ellipsize`/`textWidth`/…).
+  `Canvas` implements it over `McClient`; a `FakeSurface` lets layout/hit-test/draw-order run offline.
+- **`NetworkApi`** (driven port) — the REST surface presence/join/UI use. `NetworkApiClient` is the
+  sole `HttpClient`-backed impl, with the trust-boundary hardening (null-DTO → `ApiException`,
+  capped/control-stripped error text, byte-capped body) and header-only `Authorization: Bearer`.
+- **`Log`** (diagnostics port) — the core-owned logging interface; `AgentLog` is the production adapter.
 
-`MemberResolver.resolveAll` groups bindings by `FeatureGroup`:
+## Composition root
 
-- **`CORE` is mandatory.** Its bindings are resolved first and **any failure propagates** (throws),
-  which `MinecraftBridge.tryInit` catches → `failed=true` → the in-game UI is disabled (logged, no
-  window). CORE = the immediate-mode overlay essentials.
-- **Every other group degrades independently.** Each is resolved in its own `try/catch`; if it can't
-  bind on this version, only that one feature is dropped (logged), and the rest of the UI runs.
+`LoontailNetworkAgent.premain` is the only place that constructs cross-layer collaborators. It parses
+args, registers the `ScreenTransformer` (cache-only mappings — no IO on the premain thread), spawns the
+`loontail-agent-init` daemon and returns. The daemon builds the object graph — one shared `HttpClient`,
+one `loontail-scheduler`, one `loontail-core` background executor, the session/api/presence/relay/
+signaling, and the `HostController`/`JoinController`/`Lifecycle` — and hands everything down by
+constructor. `AgentRuntime` is the immutable record that carries the wired graph; the single sanctioned
+static (`HookBridge`/the tick-callback surface) exists only because injected bytecode cannot receive a
+reference. There is no DI framework — wiring is plain constructor calls in one root.
 
-`Capability` maps a user-facing feature to the `FeatureGroup` it needs, so "can this version do X"
-reduces to "did X's bindings resolve". Pure-network features (bootstrap, heartbeat, friends, join,
-relay) live in `core`, never touch Minecraft, and are always available once connected.
+## Mappings (the trust root)
 
-> **Known structural defect (see `dead-code-inventory.md`):** ~14 of the CORE bindings are the dead
-> native-`Button.Builder`/`EditBox`/widget API, which the immediate-mode overlay no longer uses.
-> Because CORE failure is non-degrading, a signature drift in any of those *dead* members disables
-> the whole UI on a future version for no reason. This is the single highest-leverage cleanup.
+`MappingProvider` (acquisition/IO) is split from `MappingTable` (pure Mojmap→obf lookup), so the table
+is unit-testable without IO and the integrity controls live in one place: SHA-1 (+ size) verification
+against the Mojang manifest, atomic temp-file→rename write, HTTPS-only, `followRedirects(NORMAL)`, and
+delete-and-safe-mode on mismatch. Both `MemberResolver` and the hook target builder depend only on the
+pure `MappingTable`. Calendar (26.x) versions use an identity-runtime path that bypasses download
+untouched. See [`versioning-and-mappings.md`](./versioning-and-mappings.md).
 
-## Instrumentation (ASM)
+## Build, test, CI
 
-`ScreenTransformer` is a `ClassFileTransformer` registered in `premain` **before** Minecraft loads
-its `Screen`/`Minecraft` classes. For each obfuscated target class it injects one `INVOKESTATIC` to
-`LoontailHooks` per hooked method:
+- **Build:** the Gradle Shadow plugin produces the single, relocated, reproducible agent jar
+  (`gradlew shadowJar`); `build-agent.ps1` is a demoted offline fallback. A committed entry-list golden
+  + CI parity gate keep the two builders in lockstep.
+- **Test:** JUnit 5 (Jupiter) on a Gradle `test` source set, `useJUnitPlatform()`, test/build scope
+  only — enforced out of the jar by `JarPurityGate`/`ManifestPurityTest`. A `MinTestCountGate`
+  (`afterSuite`) reds the build if discovery silently runs too few tests.
+- **CI:** PR-gated GitHub Actions — JVM `gradlew build test` on Windows + Ubuntu, jar-purity/parity,
+  and the TypeScript scripts lane (`biome check`, `tsc --noEmit`, `node:test`).
 
-- `CLIENT_TICK` — `void` call at method entry (drives `AgentClient.onClientTick`).
-- `RENDER_OVERLAY` — capture `(this, gfx, mouseX, mouseY)` at entry (`onRenderEnter`) and call
-  `onRenderExit` before each `RETURN` (draws the overlay on top of the screen).
-- `MOUSE_CLICK` / `MOUSE_SCROLL` / `KEY_PRESS` / `CHAR_TYPED` — "consume guards": call a `boolean`
-  hook at entry and `return true` immediately if it returns `true` (so the overlay can swallow input),
-  else fall through to the original body (an explicit `F_SAME` frame keeps the verifier happy).
-
-Invariants worth knowing (these are load-bearing — see `hooks-asm` findings):
-
-- **Supported attach mode is `premain` only.** The manifest sets `Can-Retransform-Classes:false`
-  and `Can-Redefine-Classes:false`, and `addTransformer(canRetransform=false)`, so the transformer
-  only sees classes loaded *after* registration. The `agentmain`/`Launcher-Agent-Class` late-attach
-  path is wired but installs nothing on already-loaded classes — decide to support it (flip
-  retransform on) or drop it.
-- **`LoontailHooks` method signatures are an ABI.** The injected `INVOKESTATIC`s reference
-  `onClientTick()V`, `onRenderEnter(Ljava/lang/Object;Ljava/lang/Object;II)V`, `onMouseClick(...)Z`,
-  etc. literally. Renaming/retyping any hook silently breaks instrumentation.
-- **Input hooks assume instance methods** (`this` at local slot 0). Only point `MOUSE_*`/`KEY_*`/
-  `CHAR_TYPED` `HookSpec`s at instance methods.
-- **Render-nesting state in `LoontailHooks` is render-thread-confined and non-volatile.**
-  `onRenderEnter`/`onRenderExit` are *not* exception-paired; they self-heal only via a depth-in-`[0,64]`
-  clamp.
-- **Drift fails safe but silently.** Matching requires an exact obf name *and* descriptor; a single
-  drifted parameter makes the hook a no-op, logged only at DEBUG. Use the verifier to detect drift.
-
-## Threading model
-
-- `premain` builds the UI bridge **synchronously** (so the transformer is registered before `Screen`
-  loads), then starts a daemon `loontail-bootstrap` thread that retries the service bootstrap with
-  exponential backoff (5s→40s).
-- `AgentClient.onClientTick()` runs on **Minecraft's render thread** (via the `Minecraft.tick` hook).
-- `AgentClient.background` (constructor param misleadingly named `mainThread`) is the **serialized
-  `loontail-core` single-thread executor** — NOT the game thread. All socket-closing teardown is
-  routed there, because closing sockets must never block the render/tick thread.
-- `NetworkApiClient`, `SignalingClient`, and `RelayManager` each own a separate `HttpClient`
-  (3 total; none explicitly closed). `SignalingClient`/`PresenceService` each own a single-thread
-  daemon scheduler; `SocketWebSocketPump` spawns one daemon reader thread per tunnel.
-- REST requests time out at 15s; the shared `HttpClient`s connect-timeout at 10s. Relay/WS handshakes
-  have no explicit timeout. `SocketWebSocketPump` serializes WS sends with `.join()` because the
-  WebSocket API forbids overlapping `sendBinary` — do not parallelize sends.
-
-## Hosting / joining (the tick state machine)
-
-`AgentClient.onClientTick` (render thread) drives:
-
-- **Auto open-to-LAN**: once per loaded singleplayer world, publish to LAN (so a world hosts by
-  default), then advertise it on the network and bridge it over the host relay. Production hosts in
-  online-mode; `-Dloontail.network.devMode=true` hosts offline so offline test accounts can join.
-  Auto-advertised worlds start **approval-only** (`openWorld(joinable=false)`) until the user toggles
-  free-join in the UI.
-- **Auto Direct-Connect**: a guest tunnel opens a loopback port (core), and the agent auto-connects
-  to `127.0.0.1:<port>` **only once the player is at the menu** (connecting from inside one's own
-  world deadlocks the integrated-server teardown). Joined-world state clears after the guest entered
-  and then left.
-
-## Configuration
-
-Resolution order for `serviceUrl` (actual, code-verified — the README is wrong about env vs inline):
-
-`-Dloontail.network.serviceUrl` **>** inline agent arg `serviceUrl=` (promoted to the property)
-**>** `LOONTAIL_NETWORK_SERVICE_URL` env **>** default `http://localhost:8080`.
-
-Inline agent-arg keys are limited to `serviceUrl`, `headless`, `debug`, `autoAdvertise`. `devMode`
-and `lang` are `-D`/env-only and cannot be passed inline.
-
-## Build & verify lanes
-
-- `build-agent.ps1` — the **canonical** build today (manual fat-jar with JDK + `--release 21`).
-  `gradle build` is documented but there is **no Gradle wrapper** in the repo.
-- `run-tests.ps1` — offline `TestMain` runner (mapping tests SKIP without a local `1.21.4 client.txt`
-  under `../.minecraft`).
-- `verify-versions.ps1` — downloads each release's `client.txt` from Mojang and runs `VersionVerify`
-  to print, per version, which `FeatureGroup`s/`HookKind`s bind (the predicted capability report).
-  Needs network on first run.
-
-All three hard-code an absolute JDK path and the two test lanes share `build/test-classes` (cannot
-run concurrently) — see the build-tooling findings.
-
-## Security posture
-
-- The Minecraft **access token** is never read: `LaunchSession` parses only `--username/--uuid/
-  --version/--userType/--gameDir` from `sun.java.command` and ignores `--accessToken/--xuid/--clientId`.
-  (Sound by construction, but **untested** — add a regression test.)
-- The **network session token** lives only in `NetworkSessionManager` (volatile, in-memory), never
-  persisted, never logged. REST uses `Authorization: Bearer`.
-- **But**: signaling + both relay roles pass the token in the **WebSocket query string** (and do not
-  URL-encode it). Query strings leak into proxy/server/APM logs even over TLS — see the security
-  finding; prefer a handshake header or subprotocol.
+See [`testing-guide.md`](./testing-guide.md) for the test layout and seams, and
+[`refactor/ARCHITECTURE-TARGET.md`](./refactor/ARCHITECTURE-TARGET.md) §§5–7 for the full lifecycle,
+threading model, and build/CI design.

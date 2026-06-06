@@ -40,7 +40,7 @@ Do not commit complete unmodified Mojang mappings unless licensing has been appr
 - Keep constructors cheap. Network clients may create threads only when started.
 - Validate input at system boundaries: agent args, launch command data, service URLs, signaling JSON, API responses, and mapping metadata.
 - Catch broad `Throwable` only at Minecraft/agent safety boundaries where crashing the game is worse than disabling the feature. Use narrower exceptions in core logic.
-- Use `AgentLog` for agent logs. Core classes may use JDK `System.Logger`, but do not mix logging styles inside one module without reason.
+- Use `AgentLog` for agent logs. Core classes log through the core-owned `com.loontail.network.core.diag.Log` port (injected at the composition root; `AgentLog` is the production adapter) — core must not import `agent.AgentLog` or use JDK `System.Logger`.
 - Comments should explain invariants, threading, mapping assumptions, or verifier constraints. Do not keep comments that describe old Fabric/mod behavior as current behavior.
 
 ## Resource and Localization Rules
@@ -53,92 +53,50 @@ Do not commit complete unmodified Mojang mappings unless licensing has been appr
 
 ## Test Strategy
 
-The project currently uses a dependency-free test runner. Keep tests fast and offline by default.
+Tests run under JUnit 5 (Jupiter) on the Gradle `test` source set (`useJUnitPlatform()`), test/build
+scope only — never in the shipped jar (enforced by `JarPurityGate`/`ManifestPurityTest`). Keep tests
+fast and offline by default. See [`testing-guide.md`](./testing-guide.md) for the layout, tags, seams,
+and how to add a test.
 
 ### Test Types
 
-- Unit tests:
-  - pure helpers, parsers, config, DTO conversions, state transitions.
-- Mapping/profile tests:
-  - profile consistency, mapping parsing, binding resolution, hook target generation.
-- Contract tests:
-  - REST request/response shapes with a local fake HTTP server.
-  - signaling event JSON dispatch with a fake listener.
-- Integration tests:
-  - relay socket/WebSocket pump with local loopback fakes.
-  - optional Minecraft-client launch tests under `tests/`.
-- Manual E2E:
-  - multi-client launcher, service-backed join/host flows.
+- Unit tests (no tag): pure helpers, parsers, config, DTO conversions, state transitions; UI
+  layout/hit-test/draw-order against a `FakeSurface`.
+- Mapping/profile tests: profile consistency, `MappingTable` parsing (no IO), binding resolution, hook
+  target generation.
+- Contract tests (`@Tag("contract")`): REST shapes against a local `HttpServer`; signaling event JSON
+  dispatch; the real-`client.txt` resolution baselines (which `Assumptions.assumeTrue(...)` skip when
+  absent).
+- Integration tests (`@Tag("integration")`): relay socket/WebSocket pump over loopback; the ASM
+  transformer `defineClass`-verified for every hook kind; the mappings-integrity provider against an
+  `HttpServer`.
+- Structural gates: `DependencyLawTest`, `NoVersionLiteralLeakTest`, `PremainNoIoTest`,
+  `SecuritySourceScanTest`, `JarPurityGate`, `ManifestPurityTest`.
+- Manual E2E: the multi-client launcher (`scripts/`), service-backed join/host flows.
 
-### Required Coverage Additions
+### Test Conventions
 
-Add focused tests for:
-
-- `Mappings.load` result states:
-  - local `client.txt` exists;
-  - version JSON has `client_mappings`;
-  - version JSON has no `client_mappings`;
-  - missing version JSON;
-  - failed download;
-  - malformed mappings.
-- `LaunchSession.read`:
-  - ignores `--accessToken`, `--xuid`, `--clientId`;
-  - normalizes dashed and undashed UUIDs;
-  - handles missing identity;
-  - handles game dirs with spaces once parser is fixed.
-- `AgentArgs` and `AgentConfig`:
-  - inline args do not overwrite explicit `-D` properties;
-  - service URL validation;
-  - boolean parsing.
-- `NetworkConfig`:
-  - `http -> ws`, `https -> wss`;
-  - invalid scheme rejected or handled explicitly;
-  - trailing slash stripping.
-- `NetworkApiClient`:
-  - auth header only when token exists;
-  - expected method/path/body for each endpoint;
-  - 2xx empty body for `Void`;
-  - structured service error parsing;
-  - invalid JSON response maps to `parse_error`.
-- `SignalingClient`:
-  - every event type dispatches to the expected callback;
-  - unknown events are ignored/logged;
-  - missing required fields do not crash the listener loop.
-- `PresenceService`:
-  - `start()` does not schedule duplicate heartbeats;
-  - open/update/close world state transitions;
-  - API failures do not leave impossible local state.
-- `AgentClient` after controllers are extracted:
-  - auto-open-to-LAN attempts once per world;
-  - advertisement opens and closes with LAN state;
-  - pending guest connect waits until not in-world;
-  - joined-world state clears only after the guest entered and then left.
-- `Lang` resources:
-  - no duplicate keys;
-  - locale key sets match;
-  - placeholders match.
-- `ScreenTransformer`:
-  - synthetic ASM class smoke test proves expected `INVOKESTATIC` hooks are inserted.
-
-### Test Runner Rules
-
-- Every new test class must expose a static `run()` method and be registered in `TestMain`.
-- Tests that require real local Minecraft mappings should `SKIP`, not fail, when the mapping file is absent.
-- Tests that use generated/fake mappings should never hit the network.
-- Do not share writable output dirs between scripts that may run in parallel.
-- Scripts should use `JAVA_HOME` or `java`/`javac` from `PATH`; hard-coded local JDK paths may be fallback only.
-- Local E2E state belongs under `tests/clients/` and must stay ignored.
+- Methods are `@Test` / `@ParameterizedTest` + `@MethodSource`; assertions via
+  `org.junit.jupiter.api.Assertions`. Do not add to the legacy `TestMain` registry — it is being
+  retired (a `CustomSuiteBridge` adapts its remaining cases onto the platform during the tail).
+- Any `assumeTrue` for a missing external resource goes **inside the `@Test` body**, never in
+  `@BeforeAll`/`@BeforeEach` (a failed setup assumption reports green with zero tests).
+- Tests that use generated/fake mappings must never hit the network; only real-`client.txt` baselines
+  may, and they skip (not fail) when the baseline is absent.
+- Any test mutating process-global state (`System` properties, default `Locale`, `sun.java.command`)
+  must save and restore it (one shared JVM); prefer injecting an in-memory fake over poking the global.
+- The `MinTestCountGate` floor in `build.gradle` should be raised in step with the suite when a future
+  discovery regression could otherwise silently run too few tests.
+- Local E2E state belongs under `tests/clients/` and must stay gitignored.
 
 ## Build and Verification Lanes
 
-- Local fast:
-  - `powershell -ExecutionPolicy Bypass -File .\run-tests.ps1`
-- Version compatibility:
-  - `powershell -ExecutionPolicy Bypass -File .\verify-versions.ps1`
-- Agent jar:
-  - `powershell -ExecutionPolicy Bypass -File .\build-agent.ps1`
-- Gradle:
-  - Add/use a Gradle wrapper before making `gradle build` the documented primary path.
+- Tests (canonical): `gradlew --offline test` (`run-tests.ps1` is an offline fallback).
+- Agent jar (canonical): `gradlew shadowJar` (`build-agent.ps1` is a demoted offline fallback that does
+  not relocate and must not be the shipped artifact).
+- Version compatibility: `powershell -ExecutionPolicy Bypass -File .\verify-versions.ps1`.
+- CI: PR-gated GitHub Actions — `gradlew build test` on Windows + Ubuntu, the jar-purity/parity gate,
+  and the TypeScript scripts lane (`biome check ./scripts`, `tsc --noEmit`, `node:test`).
 
 ## Pull Request Checklist
 

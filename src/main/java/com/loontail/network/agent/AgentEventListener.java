@@ -10,8 +10,10 @@ import java.util.UUID;
  * Reacts to signaling events: shows toasts, opens the host relay tunnel when a
  * guest arrives, and surfaces the join address when
  * a join request is accepted. The agent-native equivalent of the mod's
- * {@code ClientEventListener}; all UI work is delegated to the {@link NetworkUi},
- * which marshals onto its own thread.
+ * {@code ClientEventListener}; all UI work is delegated to the {@link NetworkUi}.
+ * {@link NetworkUi#refresh()} runs synchronously on the calling (signaling) thread;
+ * thread-safety comes from {@code NetworkData}'s volatile fields and concurrent
+ * sets, not from a marshalling boundary.
  */
 public final class AgentEventListener implements ServerEventListener {
 
