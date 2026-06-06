@@ -6,6 +6,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.loontail.network.agent.AgentLog;
 import com.loontail.network.agent.minecraft.version.McVersion;
+import com.loontail.network.core.model.Loader;
 
 import java.io.IOException;
 import java.net.URI;
@@ -85,7 +86,17 @@ public final class MappingProvider {
      * {@link #load} — the only divergence is that {@code loadCached} never downloads.
      */
     public static Loaded loadCached(Path gameDir, String version, Set<String> keepMembersFor) {
-        return classify(resolveCached(gameDir, version), version, keepMembersFor);
+        return loadCached(gameDir, version, keepMembersFor, Loader.VANILLA);
+    }
+
+    /**
+     * The cache-only startup path for a specific mod loader. The loader decides the runtime naming
+     * namespace: NeoForge (and the 26.x deobfuscated era) run Mojmap, so they resolve to the identity
+     * table with no {@code client.txt}; vanilla uses the obfuscated table parsed from {@code client.txt}.
+     */
+    public static Loaded loadCached(Path gameDir, String version, Set<String> keepMembersFor,
+                                    Loader loader) {
+        return classify(resolveCached(gameDir, version, loader), version, keepMembersFor);
     }
 
     /**
@@ -170,7 +181,7 @@ public final class MappingProvider {
 
     /** Resolve and, on a {@link Resolution.Pending} cold cache, perform the integrity-checked download. */
     private static Resolution resolve(Path gameDir, String version) {
-        Resolution resolution = classifyCache(gameDir, version);
+        Resolution resolution = classifyCache(gameDir, version, Loader.VANILLA);
         if (resolution instanceof Resolution.Pending(Manifest manifest, Path cached)) {
             try {
                 AgentLog.VERSION.info("Downloading Minecraft mappings for " + version + "...");
@@ -186,8 +197,8 @@ public final class MappingProvider {
     }
 
     /** Resolve using only the on-disk cache/metadata: a cold-cache {@link Resolution.Pending} never downloads. */
-    private static Resolution resolveCached(Path gameDir, String version) {
-        Resolution resolution = classifyCache(gameDir, version);
+    private static Resolution resolveCached(Path gameDir, String version, Loader loader) {
+        Resolution resolution = classifyCache(gameDir, version, loader);
         if (resolution instanceof Resolution.Pending) {
             return new Resolution.Done(new MappingSource.DownloadFailed(
                     "mappings not cached for " + version + " - prefetching for next launch"));
@@ -208,9 +219,14 @@ public final class MappingProvider {
      * {@link MappingSource.IdentityRuntime}; a valid HTTPS manifest with no cache yet is a
      * {@link Resolution.Pending} download intent; everything else is a terminal failure.
      */
-    private static Resolution classifyCache(Path gameDir, String version) {
+    private static Resolution classifyCache(Path gameDir, String version, Loader loader) {
         if (gameDir == null || version == null) {
             return done(new MappingSource.MissingMetadata("no gameDir/version"));
+        }
+        // NeoForge runs a full Mojmap (deobfuscated) runtime on every version, so it resolves to the
+        // identity namespace and needs no client.txt — independent of the version's obfuscation era.
+        if (loader == Loader.NEOFORGE) {
+            return done(new MappingSource.IdentityRuntime(version));
         }
         Path versionDir = gameDir.resolve("versions").resolve(version);
         Path cached = versionDir.resolve("client.txt");

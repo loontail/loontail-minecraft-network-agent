@@ -1,6 +1,7 @@
 package com.loontail.network.agent;
 
 import com.loontail.network.agent.minecraft.version.loader.LoaderNaming;
+import com.loontail.network.core.model.Loader;
 
 import com.loontail.network.agent.minecraft.hooks.HookBridge;
 import com.loontail.network.agent.minecraft.hooks.Hooks;
@@ -139,8 +140,11 @@ public final class LoontailNetworkAgent {
             // skipped this run and the mappings are prefetched on a background daemon for the next
             // launch; the warm-cache path is behavior-equivalent.
             Path gameDirPath = Path.of(gameDir);
+            // The detected mod loader picks the runtime naming namespace: NeoForge runs Mojmap
+            // (identity, no client.txt), vanilla uses the obfuscated client.txt table.
+            Loader loader = LoaderDetector.detect();
             MappingProvider.Loaded loaded =
-                    MappingProvider.loadCached(gameDirPath, version, profile.mappedClasses());
+                    MappingProvider.loadCached(gameDirPath, version, profile.mappedClasses(), loader);
             if (!loaded.usable()) {
                 MappingProvider.prefetch(gameDirPath, version, profile.mappedClasses());
                 return disabled();

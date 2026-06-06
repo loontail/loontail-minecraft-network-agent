@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.loontail.network.core.model.Loader;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -107,6 +109,34 @@ class MappingsLoadStatesTest {
         assertTrue(loaded.source() instanceof MappingSource.ParseFailed,
                 "corrupt client.txt -> PARSE_FAILED");
         assertFalse(loaded.usable(), "parse failure is not usable");
+    }
+
+    /**
+     * The loader axis: NeoForge runs a full Mojmap (deobfuscated) runtime, so it resolves to the
+     * identity namespace on an obfuscated-era version with NO client.txt — where vanilla would be
+     * MISSING_METADATA. The loader overrides the version-based obfuscation decision.
+     */
+    @Test
+    void neoForgeResolvesToIdentityRegardlessOfVersion() throws IOException {
+        Path root = Files.createTempDirectory("loontail-mappings-neoforge");
+        try {
+            Path gameDir = gameDir(root, "neoforge-1.21.4");
+            Files.createDirectories(gameDir.resolve("versions").resolve("1.21.4"));
+
+            MappingProvider.Loaded vanilla = MappingProvider.loadCached(gameDir, "1.21.4", KEEP, Loader.VANILLA);
+            assertFalse(vanilla.usable(), "vanilla 1.21.4 with no client.txt is safe-mode");
+
+            MappingProvider.Loaded neoforge =
+                    MappingProvider.loadCached(gameDir, "1.21.4", KEEP, Loader.NEOFORGE);
+            assertTrue(neoforge.source() instanceof MappingSource.IdentityRuntime,
+                    "NeoForge 1.21.4 -> IDENTITY_RUNTIME even without client.txt");
+            assertTrue(neoforge.usable(), "NeoForge identity is usable");
+            assertEquals("net.minecraft.client.Foo",
+                    neoforge.table().runtimeClass("net.minecraft.client.Foo"),
+                    "NeoForge identity resolves Mojmap to itself");
+        } finally {
+            deleteRecursively(root);
+        }
     }
 
     private static void nullGameDirIsMissingMetadata() {
