@@ -1,5 +1,6 @@
 package com.loontail.network.agent.minecraft;
 
+import com.loontail.network.agent.minecraft.version.loader.IntermediaryNamespace;
 import com.loontail.network.agent.minecraft.version.loader.LoaderNaming;
 
 import com.google.gson.Gson;
@@ -72,7 +73,7 @@ public final class MappingProvider {
      *                       (class headers for every class are always recorded)
      */
     public static Loaded load(Path gameDir, String version, Set<String> keepMembersFor) {
-        return classify(resolve(gameDir, version), version, keepMembersFor);
+        return classify(resolve(gameDir, version), version, keepMembersFor, Loader.VANILLA);
     }
 
     /**
@@ -96,7 +97,7 @@ public final class MappingProvider {
      */
     public static Loaded loadCached(Path gameDir, String version, Set<String> keepMembersFor,
                                     Loader loader) {
-        return classify(resolveCached(gameDir, version, loader), version, keepMembersFor);
+        return classify(resolveCached(gameDir, version, loader), version, keepMembersFor, loader);
     }
 
     /**
@@ -138,14 +139,16 @@ public final class MappingProvider {
      * identity table, and every failure variant yields a {@code null} table (safe-mode). Shared by
      * {@link #load} and {@link #loadCached} so both classify an obtained source identically.
      */
-    private static Loaded classify(Resolution resolution, String version, Set<String> keepMembersFor) {
+    private static Loaded classify(Resolution resolution, String version, Set<String> keepMembersFor,
+                                   Loader loader) {
         MappingSource source = terminalSource(resolution, version);
         if (source instanceof MappingSource.Obfuscated obfuscated) {
             try {
                 MappingTable table = MappingTable.parse(obfuscated.clientTxt(), keepMembersFor);
+                LoaderNaming naming = forLoader(table, loader);
                 AgentLog.VERSION.info("Loaded Minecraft mappings for " + version + " ("
-                        + table.classCount() + " classes)");
-                return new Loaded(source, table);
+                        + table.classCount() + " classes, " + loader.displayName() + " naming)");
+                return new Loaded(source, naming);
             } catch (Exception ex) {
                 MappingSource failed = new MappingSource.ParseFailed(ex.toString());
                 AgentLog.VERSION.warn("Could not parse Minecraft mappings for " + version
@@ -161,6 +164,20 @@ public final class MappingProvider {
         AgentLog.VERSION.warn("No usable Minecraft mappings for " + version
                 + " - in-game UI disabled [" + source.describe() + "]");
         return new Loaded(source, null);
+    }
+
+    /**
+     * Pick the runtime naming for an obfuscated table. Fabric/Quilt run intermediary names, so the table
+     * is wrapped in the {@link IntermediaryNamespace} (Mojmap &rarr; official &rarr; intermediary, the
+     * official leg being this very table); vanilla uses the obfuscated table directly. NeoForge never
+     * reaches here — it resolves to {@link MappingSource.IdentityRuntime} before the client.txt check —
+     * and classic Forge falls through to the obfuscated table until its SRG namespace lands (Phase 5).
+     */
+    private static LoaderNaming forLoader(MappingTable table, Loader loader) {
+        return switch (loader) {
+            case FABRIC, QUILT -> IntermediaryNamespace.forFabric(table);
+            default -> table;
+        };
     }
 
     /**

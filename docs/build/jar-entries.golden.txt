@@ -26,6 +26,7 @@ com/loontail/network/agent/LoontailNetworkAgent$Setup.class
 com/loontail/network/agent/LoontailNetworkAgent.class
 com/loontail/network/agent/PropertySource.class
 com/loontail/network/agent/minecraft/
+com/loontail/network/agent/minecraft/MappingProvider$1.class
 com/loontail/network/agent/minecraft/MappingProvider$Loaded.class
 com/loontail/network/agent/minecraft/MappingProvider$Manifest.class
 com/loontail/network/agent/minecraft/MappingProvider$Resolution$Done.class

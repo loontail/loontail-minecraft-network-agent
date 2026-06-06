@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.loontail.network.agent.minecraft.version.loader.IntermediaryNamespace;
 import com.loontail.network.core.model.Loader;
 
 import java.io.IOException;
@@ -134,6 +135,37 @@ class MappingsLoadStatesTest {
             assertEquals("net.minecraft.client.Foo",
                     neoforge.table().runtimeClass("net.minecraft.client.Foo"),
                     "NeoForge identity resolves Mojmap to itself");
+        } finally {
+            deleteRecursively(root);
+        }
+    }
+
+    /**
+     * The loader axis for the obfuscated era: Fabric and Quilt run intermediary names, so a cached
+     * client.txt is wrapped in the {@link IntermediaryNamespace}; vanilla uses the obfuscated table
+     * directly. (The intermediary leg itself is exercised against a fake resolver in
+     * {@code IntermediaryNamespaceTest}; here we only pin that classifyCache selects it by loader.)
+     */
+    @Test
+    void fabricAndQuiltWrapTheObfuscatedTableInTheIntermediaryNamespace() throws IOException {
+        Path root = Files.createTempDirectory("loontail-mappings-fabric");
+        try {
+            Path gameDir = gameDir(root, "fabric-1.21.4");
+            writeClientTxt(gameDir, "1.21.4", "net.minecraft.client.Foo -> a:\n");
+
+            MappingProvider.Loaded vanilla =
+                    MappingProvider.loadCached(gameDir, "1.21.4", KEEP, Loader.VANILLA);
+            assertTrue(vanilla.usable(), "vanilla obfuscated table is usable");
+            assertFalse(vanilla.table() instanceof IntermediaryNamespace,
+                    "vanilla uses the obfuscated table directly");
+
+            for (Loader loader : new Loader[] {Loader.FABRIC, Loader.QUILT}) {
+                MappingProvider.Loaded loaded =
+                        MappingProvider.loadCached(gameDir, "1.21.4", KEEP, loader);
+                assertTrue(loaded.usable(), loader + " obfuscated table is usable");
+                assertTrue(loaded.table() instanceof IntermediaryNamespace,
+                        loader + " wraps the obfuscated table in the intermediary namespace");
+            }
         } finally {
             deleteRecursively(root);
         }
