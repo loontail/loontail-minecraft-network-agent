@@ -9,7 +9,7 @@ import java.util.UUID;
  * name, an optional second line (a coloured status or a muted subtitle) and
  * right-aligned {@link Action} buttons. The list clips and scrolls within its region
  * and draws a scrollbar when the content overflows; per-row hover is highlighted and
- * action buttons are hit-tested through the host.
+ * action buttons are drawn and hit-tested through the {@link Widgets} kit.
  */
 final class RowList {
 
@@ -71,33 +71,41 @@ final class RowList {
         }
     }
 
+    /** Draw a centred muted empty-state message in {@code region} (the 4× modal empty block). */
+    static void empty(Widgets widgets, Rect region, String message) throws Exception {
+        widgets.canvas().textCentered(message, region.centerX(),
+                region.y() + region.height() / 2 - 4, Theme.TEXT_MUTED);
+    }
+
     /** Draw the scrollable list of {@code rows} inside {@code region}. */
-    static void draw(NetworkOverlay host, Surface canvas, Rect region, List<Row> rows) throws Exception {
+    static void draw(Widgets widgets, Rect region, List<Row> rows) throws Exception {
+        Surface canvas = widgets.canvas();
         int rowHeight = Theme.ROW_H;
         int contentHeight = rows.size() * rowHeight;
-        host.setContentHeight(contentHeight, region.height());
+        widgets.setContentHeight(contentHeight, region.height());
         canvas.pushClip(region.x(), region.y(), region.width(), region.height());
         try {
-            int top = region.y() - host.scroll();
+            int top = region.y() - widgets.scroll();
             for (int i = 0; i < rows.size(); i++) {
                 int rowY = top + i * rowHeight;
                 if (rowY + rowHeight <= region.y() || rowY >= region.bottom()) {
                     continue;
                 }
-                drawRow(host, canvas, region, rows.get(i), rowY, rowHeight);
+                drawRow(widgets, region, rows.get(i), rowY, rowHeight);
             }
         } finally {
             canvas.popClip();
         }
-        host.scrollbar(canvas, region, contentHeight);
+        widgets.scrollbar(region, contentHeight);
     }
 
-    private static void drawRow(NetworkOverlay host, Surface canvas, Rect region, Row row, int y,
-                                int height) throws Exception {
+    private static void drawRow(Widgets widgets, Rect region, Row row, int y, int height)
+            throws Exception {
+        Surface canvas = widgets.canvas();
         int pad = Theme.PAD;
         int x = region.x() + pad;
-        boolean hovered = host.mouseY() >= y && host.mouseY() < y + height
-                && host.mouseX() >= region.x() && host.mouseX() < region.right();
+        boolean hovered = widgets.pointerY() >= y && widgets.pointerY() < y + height
+                && widgets.pointerX() >= region.x() && widgets.pointerX() < region.right();
         if (hovered) {
             canvas.rect(region.x() + 4, y + 1, region.width() - 8, height - 2, Theme.ROW_HOVER);
         }
@@ -117,9 +125,9 @@ final class RowList {
             int left = cursor - width;
             Rect bounds = new Rect(left, buttonY, width, Theme.BTN_H);
             if (action.icon) {
-                host.iconButton(canvas, bounds, action.label, action.enabled, action.onClick);
+                widgets.iconButton(bounds, action.label, action.enabled, action.onClick);
             } else {
-                host.button(canvas, bounds, action.label, action.primary, action.enabled, action.onClick);
+                widgets.button(bounds, action.label, action.primary, action.enabled, action.onClick);
             }
             textRight = left - 6;
             cursor = left - 4;

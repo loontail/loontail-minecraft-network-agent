@@ -67,8 +67,10 @@ com/loontail/network/agent/minecraft/ui/Canvas.class
 com/loontail/network/agent/minecraft/ui/EntryBar.class
 com/loontail/network/agent/minecraft/ui/FriendsModal.class
 com/loontail/network/agent/minecraft/ui/Icons.class
+com/loontail/network/agent/minecraft/ui/ModalActions.class
 com/loontail/network/agent/minecraft/ui/ModalShell$1.class
 com/loontail/network/agent/minecraft/ui/ModalShell.class
+com/loontail/network/agent/minecraft/ui/ModalView.class
 com/loontail/network/agent/minecraft/ui/NetworkData.class
 com/loontail/network/agent/minecraft/ui/NetworkOverlay$Hotspot.class
 com/loontail/network/agent/minecraft/ui/NetworkOverlay$ModalKind.class

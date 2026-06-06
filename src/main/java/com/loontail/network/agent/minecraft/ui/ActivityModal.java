@@ -19,39 +19,32 @@ import static com.loontail.network.agent.minecraft.ui.UiText.parseUuid;
 final class ActivityModal implements OverlayModal {
 
     @Override
-    public String title(NetworkOverlay host) {
+    public String title() {
         return Lang.t("loontail.network.tab.activity");
     }
 
     @Override
-    public void render(NetworkOverlay host, Surface canvas, Rect body) throws Exception {
-        AgentRuntime network = host.network();
+    public void render(Widgets widgets, Rect body, ModalView view) throws Exception {
         Rect list = new Rect(body.x(), body.y() + Theme.GAP, body.width(),
                 body.height() - Theme.GAP - 2);
-        List<RowList.Row> rows = buildRows(host, network);
-        if (rows.isEmpty()) {
-            canvas.textCentered(Lang.t("loontail.network.inbox.empty.title"), list.centerX(),
-                    list.y() + list.height() / 2 - 4, Theme.TEXT_MUTED);
-            return;
-        }
-        RowList.draw(host, canvas, list, rows);
+        ModalShell.renderList(widgets, list, buildRows(view),
+                Lang.t("loontail.network.inbox.empty.title"));
     }
 
-    private List<RowList.Row> buildRows(NetworkOverlay host, AgentRuntime network) {
+    static List<RowList.Row> buildRows(ModalView view) {
         List<RowList.Row> rows = new ArrayList<>();
-        if (network == null) {
-            return rows;
-        }
-        NetworkData data = host.data();
+        NetworkData data = view.data();
+        ModalActions actions = view.actions();
+        AgentRuntime network = view.network();
         for (Dtos.FriendRequestDto request : orEmpty(data.friendRequests)) {
             String name = request.fromUser() != null ? request.fromUser().username() : "?";
             UUID id = request.id();
             RowList.Row row = RowList.Row.of(name, avatarOf(request.fromUser()))
                     .second(Lang.t("loontail.network.inbox.friend_sub"), Theme.TEXT_MUTED, false);
             row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.accept"), true, true,
-                    () -> host.runAndReload(network.api().acceptFriendRequest(id))));
+                    () -> actions.runAndReload(network.api().acceptFriendRequest(id))));
             row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.decline"), false, true,
-                    () -> host.runAndReload(network.api().declineFriendRequest(id))));
+                    () -> actions.runAndReload(network.api().declineFriendRequest(id))));
             rows.add(row);
         }
         for (Dtos.JoinRequestDto request : orEmpty(data.joinRequests)) {
@@ -60,9 +53,9 @@ final class ActivityModal implements OverlayModal {
             RowList.Row row = RowList.Row.of(name, avatarOf(request.requester()))
                     .second(Lang.t("loontail.network.inbox.join_sub"), Theme.TEXT_MUTED, false);
             row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.accept"), true, true,
-                    () -> host.runAndReload(network.api().acceptJoinRequest(id))));
+                    () -> actions.runAndReload(network.api().acceptJoinRequest(id))));
             row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.decline"), false, true,
-                    () -> host.runAndReload(network.api().declineJoinRequest(id))));
+                    () -> actions.runAndReload(network.api().declineJoinRequest(id))));
             rows.add(row);
         }
         for (Dtos.WorldInviteDto invite : orEmpty(data.invites)) {
@@ -73,9 +66,9 @@ final class ActivityModal implements OverlayModal {
             RowList.Row row = RowList.Row.of(name, avatar)
                     .second(Lang.t("loontail.network.inbox.invite_sub", hostName), Theme.TEXT_MUTED, false);
             row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.join"), true, true,
-                    () -> acceptInvite(host, network, id)));
+                    () -> actions.connectFromTicket(network.api().acceptInvite(id), null)));
             row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.decline"), false, true,
-                    () -> host.runAndReload(network.api().declineInvite(id))));
+                    () -> actions.runAndReload(network.api().declineInvite(id))));
             rows.add(row);
         }
         for (Dtos.WorldInviteDto invite : orEmpty(data.approvals)) {
@@ -85,22 +78,12 @@ final class ActivityModal implements OverlayModal {
             RowList.Row row = RowList.Row.of(invitee, avatarOf(invite.invitee()))
                     .second(Lang.t("loontail.network.inbox.approval_sub", inviter), Theme.TEXT_MUTED, false);
             row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.approve"), true, true,
-                    () -> host.runAndReload(network.api().approveInvite(id))));
+                    () -> actions.runAndReload(network.api().approveInvite(id))));
             row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.decline"), false, true,
-                    () -> host.runAndReload(network.api().revokeInvite(id))));
+                    () -> actions.runAndReload(network.api().revokeInvite(id))));
             rows.add(row);
         }
         return rows;
-    }
-
-    private void acceptInvite(NetworkOverlay host, AgentRuntime network, UUID inviteId) {
-        network.api().acceptInvite(inviteId).whenComplete((ticket, error) -> {
-            if (error == null && ticket != null) {
-                host.connect(ticket, null);
-            } else {
-                host.toastError(error);
-            }
-        });
     }
 
     private static UUID avatarOf(Dtos.UserDto user) {

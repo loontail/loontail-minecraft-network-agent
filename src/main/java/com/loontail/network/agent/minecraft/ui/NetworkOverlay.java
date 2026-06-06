@@ -23,7 +23,7 @@ import java.util.UUID;
  * on the render thread; only {@link NetworkData} is shared with network threads (and
  * is {@code volatile}). If rendering ever fails it disables itself — never a window.
  */
-public final class NetworkOverlay implements NetworkUi {
+public final class NetworkOverlay implements NetworkUi, ModalActions {
 
     enum ModalKind { NONE, FRIENDS, ACTIVITY, WORLD }
 
@@ -94,7 +94,7 @@ public final class NetworkOverlay implements NetworkUi {
                 if (modal == ModalKind.NONE) {
                     entryBar.draw(canvas);
                 } else {
-                    modalPanel = modalShell.draw(canvas, modal);
+                    modalPanel = modalShell.draw(widgets, modal);
                 }
             } finally {
                 canvas.popLayer();
@@ -104,15 +104,7 @@ public final class NetworkOverlay implements NetworkUi {
         }
     }
 
-    // --- Widget helpers (package-private: used by the modals) --------------
-
-    int mouseX() {
-        return mouseX;
-    }
-
-    int mouseY() {
-        return mouseY;
-    }
+    // --- Hotspots (package-private: used by the entry bar) -----------------
 
     boolean hover(Rect bounds) {
         return bounds.contains(mouseX, mouseY);
@@ -120,37 +112,6 @@ public final class NetworkOverlay implements NetworkUi {
 
     void addHotspot(Rect bounds, boolean enabled, Runnable onClick) {
         hotspots.add(new Hotspot(bounds, enabled, onClick));
-    }
-
-    void button(Surface canvas, Rect rect, String label, boolean primary, boolean enabled,
-                Runnable onClick) throws Exception {
-        widgets.button(rect, label, primary, enabled, onClick);
-    }
-
-    void iconButton(Surface canvas, Rect rect, String glyph, boolean enabled, Runnable onClick)
-            throws Exception {
-        widgets.iconButton(rect, glyph, enabled, onClick);
-    }
-
-    void toggleSwitch(Surface canvas, Rect row, String label, boolean on, Runnable onToggle)
-            throws Exception {
-        widgets.toggleSwitch(row, label, on, onToggle);
-    }
-
-    void searchField(Surface canvas, Rect rect) throws Exception {
-        widgets.searchField(rect, data.query, searchFocused, () -> searchFocused = true);
-    }
-
-    void setContentHeight(int contentHeight, int viewHeight) {
-        scrollState.setContentHeight(contentHeight, viewHeight);
-    }
-
-    int scroll() {
-        return scrollState.scroll();
-    }
-
-    void scrollbar(Surface canvas, Rect view, int contentHeight) throws Exception {
-        widgets.scrollbar(view, contentHeight);
     }
 
     // --- Input (render thread) ---------------------------------------------
@@ -298,19 +259,54 @@ public final class NetworkOverlay implements NetworkUi {
     }
 
     /** The world-management controller (player list, cheats, op/kick) for the hosted world. */
-    WorldControls world() {
+    @Override
+    public WorldControls world() {
         return world;
     }
 
-    /** The names of players currently connected to the local world (authoritative). */
-    java.util.Set<String> worldPlayerNames() {
-        java.util.Set<String> names = new java.util.HashSet<>();
-        if (hostingNow()) {
-            for (String[] player : world.worldPlayers()) {
-                names.add(player[0]);
-            }
+    /**
+     * Project the live controller state into the immutable {@link ModalView} the modals render
+     * from (ADR-0018). The host-world player snapshot is read ONCE here (not per friend row,
+     * audit mc-ui-overlay#51) and the invite target is resolved once; the modals read these
+     * facts off the view-model and never reach back into the controller.
+     */
+    ModalView buildModalView() {
+        AgentRuntime network = network();
+        boolean hosting = network != null && network.presence().isHostingWorld();
+        List<String[]> players = hosting ? world.worldPlayers() : List.of();
+        java.util.Set<String> playerNames = new java.util.HashSet<>();
+        for (String[] player : players) {
+            playerNames.add(player[0]);
         }
-        return names;
+        return new ModalView(network, data, selfName(), authenticated(network), hosting,
+                network != null && network.presence().isJoinable(), friendOfFriendOn(network),
+                world.cheatsAllowed(), searchFocused, inviteWorld(network), joinedWorldSessionId(),
+                playerNames, players, this);
+    }
+
+    private static boolean authenticated(AgentRuntime network) {
+        return network != null && network.session().isAuthenticated();
+    }
+
+    private static boolean friendOfFriendOn(AgentRuntime network) {
+        if (network == null) {
+            return false;
+        }
+        Dtos.WorldSessionDto world = network.presence().currentWorld();
+        return world != null && "friends_of_friends".equals(world.invitePolicyOrDefault());
+    }
+
+    private UUID inviteWorld(AgentRuntime network) {
+        if (network == null) {
+            return null;
+        }
+        if (network.presence().isHostingWorld()) {
+            return network.presence().currentWorldSessionId();
+        }
+        if (joinedWorldAllowsFriendInvites()) {
+            return joinedWorldSessionId();
+        }
+        return null;
     }
 
     String selfName() {
@@ -324,7 +320,8 @@ public final class NetworkOverlay implements NetworkUi {
         return "Loontail";
     }
 
-    void reload() {
+    @Override
+    public void reload() {
         data.load(network());
         if (UiText.trimmedQuery(data.query).length() >= 2) {
             search();
@@ -342,19 +339,27 @@ public final class NetworkOverlay implements NetworkUi {
                 data.setSearchResults(error == null ? results : List.of()));
     }
 
-    void runAndReload(java.util.concurrent.CompletableFuture<?> future) {
+    @Override
+    public void runAndReload(java.util.concurrent.CompletableFuture<?> future) {
         future.whenComplete((result, error) -> reload());
     }
 
-    void connect(Dtos.JoinTicketDto ticket, String label) {
+    @Override
+    public void connect(Dtos.JoinTicketDto ticket, String label) {
         NetworkUiPort current = port;
         if (current != null && ticket != null) {
             current.requestConnect(ticket, label);
         }
     }
 
-    void info(String title, String body) {
+    @Override
+    public void info(String title, String body) {
         toasts.enqueue(title, body);
+    }
+
+    @Override
+    public void focusSearch() {
+        searchFocused = true;
     }
 
     private void guarded(Runnable action) {
