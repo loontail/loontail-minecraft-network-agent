@@ -1,4 +1,10 @@
-package com.loontail.network.agent.minecraft.version;
+package com.loontail.network.agent.minecraft.version.profiles;
+
+import com.loontail.network.agent.minecraft.version.HookKind;
+import com.loontail.network.agent.minecraft.version.HookSpec;
+import com.loontail.network.agent.minecraft.version.McVersion;
+import com.loontail.network.agent.minecraft.version.MemberBinding;
+import com.loontail.network.agent.minecraft.version.MemberRef;
 
 import java.util.List;
 
@@ -10,7 +16,7 @@ import static com.loontail.network.agent.minecraft.version.MemberBinding.method;
 
 /**
  * Minecraft 1.21.9–1.21.10. On top of the 1.21.6 drawing drift (2D pose + RenderPipeline blit,
- * inherited from {@link Modern_1_21_6_Profile}), 1.21.9 brought three more changes:
+ * inherited from {@link Profile_1_21_6}), 1.21.9 brought three more changes:
  *
  * <ul>
  *   <li><b>Event-record input.</b> The GUI input model became single event records:
@@ -27,7 +33,7 @@ import static com.loontail.network.agent.minecraft.version.MemberBinding.method;
  *       the new {@code Player.nameAndId()}.</li>
  * </ul>
  */
-public class Modern_1_21_9_Profile extends Modern_1_21_6_Profile {
+public class Profile_1_21_9 extends Profile_1_21_6 {
 
     protected static final String KEY_EVENT = "net.minecraft.client.input.KeyEvent";
     protected static final String MOUSE_EVENT = "net.minecraft.client.input.MouseButtonEvent";
@@ -37,7 +43,7 @@ public class Modern_1_21_9_Profile extends Modern_1_21_6_Profile {
 
     @Override
     public String id() {
-        return "modern-1.21.9-1.21.10";
+        return "1.21.9-1.21.10";
     }
 
     @Override

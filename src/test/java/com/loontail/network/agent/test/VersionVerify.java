@@ -11,7 +11,7 @@ import com.loontail.network.agent.minecraft.version.HookSpec;
 import com.loontail.network.agent.minecraft.version.McVersion;
 import com.loontail.network.agent.minecraft.version.MemberBinding;
 import com.loontail.network.agent.minecraft.version.VersionProfile;
-import com.loontail.network.agent.minecraft.version.VersionProfiles;
+import com.loontail.network.agent.minecraft.version.profiles.VersionProfiles;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

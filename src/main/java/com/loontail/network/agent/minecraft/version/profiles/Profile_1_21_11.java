@@ -1,4 +1,7 @@
-package com.loontail.network.agent.minecraft.version;
+package com.loontail.network.agent.minecraft.version.profiles;
+
+import com.loontail.network.agent.minecraft.version.McVersion;
+import com.loontail.network.agent.minecraft.version.MemberBinding;
 
 import java.util.List;
 
@@ -12,21 +15,21 @@ import java.util.List;
  *
  * <p>This profile is also the forward-compatible catch-all for releases at or above 1.21.11 (a
  * future {@code 1.21.x}/{@code 1.22} is picked up automatically); it explicitly excludes the
- * deobfuscated calendar era (26.x), which {@link NextGen26Profile} owns.
+ * deobfuscated calendar era (26.x), which {@link Profile_26_1} owns.
  */
-public class Modern_1_21_11_Profile extends Modern_1_21_9_Profile {
+public class Profile_1_21_11 extends Profile_1_21_9 {
 
     protected static final String IDENTIFIER = "net.minecraft.resources.Identifier";
 
     @Override
     public String id() {
-        return "modern-1.21.11+";
+        return "1.21.11+";
     }
 
     @Override
     public boolean supports(McVersion version) {
         // 1.21.11+ releases (and forward), but never the deobfuscated calendar runtime (26.x),
-        // which is claimed first by NextGen26Profile and excluded here as a belt-and-braces guard.
+        // which is claimed first by Profile_26_1 and excluded here as a belt-and-braces guard.
         return version.isAtLeast(21, 11) && !version.isDeobfuscatedRuntime();
     }
 

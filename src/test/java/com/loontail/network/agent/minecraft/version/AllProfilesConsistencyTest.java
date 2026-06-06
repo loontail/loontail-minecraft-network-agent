@@ -1,5 +1,8 @@
 package com.loontail.network.agent.minecraft.version;
 
+import com.loontail.network.agent.minecraft.version.profiles.Profile_1_20_2;
+import com.loontail.network.agent.minecraft.version.profiles.VersionProfiles;
+
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -35,7 +38,7 @@ class AllProfilesConsistencyTest {
      * The complete set of refs ever allowed in CORE — the {@code DRAW_ESSENTIALS} plus the
      * client/toast members and the (droppable) pose members. CORE is non-degrading, so this is the
      * upper bound: no profile may mark anything outside this set CORE. Mirrors
-     * {@link CoreBindingsAreOnlyOverlayEssentialsTest} (which pins the exact set for ModernProfile);
+     * {@link CoreBindingsAreOnlyOverlayEssentialsTest} (which pins the exact set for Profile_1_20_2);
      * subprofiles may only ever be this set or a subset of it (the 2D-pose era drops the 4 pose refs).
      */
     private static final EnumSet<MemberRef> ALLOWED_CORE = EnumSet.of(

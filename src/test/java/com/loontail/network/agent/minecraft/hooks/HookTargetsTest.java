@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.loontail.network.agent.minecraft.version.ModernProfile;
+import com.loontail.network.agent.minecraft.version.profiles.Profile_1_20_2;
 import com.loontail.network.agent.minecraft.version.VersionProfile;
 import com.loontail.network.agent.test.TestEnv;
 
@@ -44,7 +44,7 @@ class HookTargetsTest {
         if (gameDir == null) {
             Assumptions.abort("no " + TestEnv.BASELINE + " client.txt found");
         }
-        VersionProfile profile = new ModernProfile();
+        VersionProfile profile = new Profile_1_20_2();
         MappingProvider.Loaded loaded =
                 MappingProvider.load(gameDir, TestEnv.BASELINE, profile.mappedClasses());
         if (!loaded.usable()) {

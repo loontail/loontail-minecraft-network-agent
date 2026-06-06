@@ -1,4 +1,8 @@
-package com.loontail.network.agent.minecraft.version;
+package com.loontail.network.agent.minecraft.version.profiles;
+
+import com.loontail.network.agent.minecraft.version.McVersion;
+import com.loontail.network.agent.minecraft.version.MemberBinding;
+import com.loontail.network.agent.minecraft.version.MemberRef;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -9,7 +13,7 @@ import static com.loontail.network.agent.minecraft.version.MemberBinding.field;
 import static com.loontail.network.agent.minecraft.version.MemberBinding.method;
 
 /**
- * Minecraft 1.21.6–1.21.8. Two things drifted from {@link ModernProfile} in 1.21.6, both in
+ * Minecraft 1.21.6–1.21.8. Two things drifted from {@link Profile_1_20_2} in 1.21.6, both in
  * drawing:
  *
  * <ul>
@@ -28,14 +32,14 @@ import static com.loontail.network.agent.minecraft.version.MemberBinding.method;
  * <p>Input is still the pre-1.21.9 primitive model, and avatars (sync skin) + operator controls
  * (GameProfile) still resolve here, so everything else is inherited unchanged.
  */
-public class Modern_1_21_6_Profile extends ModernProfile {
+public class Profile_1_21_6 extends Profile_1_20_2 {
 
     protected static final String RENDER_PIPELINE = "com.mojang.blaze3d.pipeline.RenderPipeline";
     protected static final String RENDER_PIPELINES = "net.minecraft.client.renderer.RenderPipelines";
 
     @Override
     public String id() {
-        return "modern-1.21.6-1.21.8";
+        return "1.21.6-1.21.8";
     }
 
     @Override

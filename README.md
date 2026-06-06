@@ -124,7 +124,7 @@ between versions lives behind one seam — a `VersionProfile` in
   the methods to instrument (`hooks()`). Each profile is composed from per-group
   binding *fragments*, so a newer window extends the nearest profile and overrides
   only the fragment(s) that drifted. The registered windows (newest first):
-  - `NextGen26Profile` — **26.1+** calendar releases (the deobfuscated era). 26.1 moved
+  - `Profile_26_1` — **26.1+** calendar releases (the deobfuscated era). 26.1 moved
     the GUI to render-state extraction (`GuiGraphics`→`GuiGraphicsExtractor`,
     `drawString`→`text`, `Screen.render`→`extractRenderState`,
     `PlayerFaceRenderer`→`PlayerFaceExtractor`); the profile binds those. There is no
@@ -133,14 +133,14 @@ between versions lives behind one seam — a `VersionProfile` in
     every binding against the jar's actual class metadata (verified against **26.1 and
     26.1.2**: all groups + hooks resolve). The one residual is whether drawing into the
     extractor visibly renders, which needs a live launch.
-  - `Modern_1_21_11_Profile` — **1.21.11+** releases: `ResourceLocation`→`Identifier`
+  - `Profile_1_21_11` — **1.21.11+** releases: `ResourceLocation`→`Identifier`
     rename, `AbstractTexture.setFilter` removed.
-  - `Modern_1_21_9_Profile` — **1.21.9–1.21.10**: event-record input
+  - `Profile_1_21_9` — **1.21.9–1.21.10**: event-record input
     (`KeyEvent`/`MouseButtonEvent`/`CharacterEvent`), async skins
     (`SkinManager.createLookup`), `NameAndId` operator controls.
-  - `Modern_1_21_6_Profile` — **1.21.6–1.21.8**: 2D GUI pose (`Matrix3x2fStack`, the
+  - `Profile_1_21_6` — **1.21.6–1.21.8**: 2D GUI pose (`Matrix3x2fStack`, the
     Z-layer becomes a no-op) and the `RenderPipeline`-first textured `blit`.
-  - `ModernProfile` — **1.20.2–1.21.5**: the original `GuiGraphics`/3D-`PoseStack`/
+  - `Profile_1_20_2` — **1.20.2–1.21.5**: the original `GuiGraphics`/3D-`PoseStack`/
     `Function`-blit era (the agent's first verified target, 1.21.4).
 
   Per-version capability is recorded in the committed support matrix

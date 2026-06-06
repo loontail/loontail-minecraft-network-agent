@@ -1,5 +1,7 @@
 package com.loontail.network.agent.minecraft.version;
 
+import com.loontail.network.agent.minecraft.version.profiles.Profile_1_20_2;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.EnumSet;
@@ -19,7 +21,7 @@ class CoreBindingsAreOnlyOverlayEssentialsTest {
     @Test
     void coreContainsExactlyTheImmediateModeEssentials() {
         EnumSet<MemberRef> core = EnumSet.noneOf(MemberRef.class);
-        for (MemberBinding binding : new ModernProfile().bindings()) {
+        for (MemberBinding binding : new Profile_1_20_2().bindings()) {
             if (binding.group() == FeatureGroup.CORE) {
                 core.add(binding.ref());
             }

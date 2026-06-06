@@ -1,4 +1,12 @@
-package com.loontail.network.agent.minecraft.version;
+package com.loontail.network.agent.minecraft.version.profiles;
+
+import com.loontail.network.agent.minecraft.version.FeatureGroup;
+import com.loontail.network.agent.minecraft.version.HookKind;
+import com.loontail.network.agent.minecraft.version.HookSpec;
+import com.loontail.network.agent.minecraft.version.McVersion;
+import com.loontail.network.agent.minecraft.version.MemberBinding;
+import com.loontail.network.agent.minecraft.version.MemberRef;
+import com.loontail.network.agent.minecraft.version.VersionProfile;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -35,7 +43,7 @@ import static com.loontail.network.agent.minecraft.version.MemberBinding.unmappe
  * method per {@link FeatureGroup} (plus {@link #inputBindings()}, empty on the
  * primitive-input era, and the render/tick/input hook fragments). A narrower
  * profile for a newer window extends this class and overrides <em>only</em> the
- * fragment(s) whose signatures drifted — see {@link Modern_1_21_9_Profile}. The
+ * fragment(s) whose signatures drifted — see {@link Profile_1_21_9}. The
  * final {@link #bindings()}/{@link #hooks()} concatenate the fragments, so the
  * resolver, the verifier and the bridge never see the seam.
  */
@@ -46,7 +54,7 @@ import static com.loontail.network.agent.minecraft.version.MemberBinding.unmappe
 // (coreBindings/poseBindings/inputBindings/avatarBindings/integratedServerBindings/
 // textureIconBindings/soundBindings/directConnectBindings; renderHooks/tickHooks/inputHooks).
 // bindings()/hooks() are final so subclasses cannot reorder the assembly.
-public class ModernProfile implements VersionProfile {
+public class Profile_1_20_2 implements VersionProfile {
 
     protected static final String MINECRAFT = "net.minecraft.client.Minecraft";
     protected static final String SCREEN = "net.minecraft.client.gui.screens.Screen";
@@ -98,7 +106,7 @@ public class ModernProfile implements VersionProfile {
 
     @Override
     public String id() {
-        return "modern-1.20.2+";
+        return "1.20.2+";
     }
 
     @Override
@@ -111,7 +119,7 @@ public class ModernProfile implements VersionProfile {
     // render-state extraction model (GuiGraphics -> GuiGraphicsExtractor, drawString -> text,
     // Screen.render -> extractRenderState, PlayerFaceRenderer.draw -> PlayerFaceExtractor.extract...).
     // The signatures are otherwise identical, so the obfuscated 1.20.2-1.21.11 era and the
-    // deobfuscated 26.1 era differ only in these names; NextGen26Profile overrides them.
+    // deobfuscated 26.1 era differ only in these names; Profile_26_1 overrides them.
 
     /** The immediate-mode drawing surface class ({@code GuiGraphics}; {@code GuiGraphicsExtractor} on 26.1+). */
     protected String guiGraphicsClass() {

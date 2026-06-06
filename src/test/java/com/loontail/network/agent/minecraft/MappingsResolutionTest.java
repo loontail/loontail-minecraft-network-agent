@@ -7,7 +7,7 @@ import com.loontail.network.agent.minecraft.version.MemberKind;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import com.loontail.network.agent.minecraft.version.ModernProfile;
+import com.loontail.network.agent.minecraft.version.profiles.Profile_1_20_2;
 import com.loontail.network.agent.minecraft.version.VersionProfile;
 import com.loontail.network.agent.test.TestEnv;
 
@@ -41,7 +41,7 @@ class MappingsResolutionTest {
             Assumptions.abort("no " + TestEnv.BASELINE
                     + " client.txt found (set -Dloontail.gameDir or install the version)");
         }
-        VersionProfile profile = new ModernProfile();
+        VersionProfile profile = new Profile_1_20_2();
         MappingProvider.Loaded loaded =
                 MappingProvider.load(gameDir, TestEnv.BASELINE, profile.mappedClasses());
         if (!loaded.usable()) {

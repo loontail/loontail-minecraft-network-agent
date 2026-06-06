@@ -1,5 +1,7 @@
 package com.loontail.network.agent.minecraft.version;
 
+import com.loontail.network.agent.minecraft.version.profiles.Profile_1_20_2;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -23,7 +25,7 @@ class ProfileConsistencyTest {
 
     @Test
     void modernProfileIsSelfConsistent() {
-        VersionProfile profile = new ModernProfile();
+        VersionProfile profile = new Profile_1_20_2();
         List<MemberBinding> bindings = profile.bindings();
         assertTrue(!bindings.isEmpty(), "modern profile has bindings");
 

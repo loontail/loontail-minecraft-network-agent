@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import com.loontail.network.agent.minecraft.version.MemberBinding;
 import com.loontail.network.agent.minecraft.version.VersionProfile;
-import com.loontail.network.agent.minecraft.version.VersionProfiles;
+import com.loontail.network.agent.minecraft.version.profiles.VersionProfiles;
 
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -46,7 +46,7 @@ class EveryBindingReachableTest {
             referenced.addAll(referencedMemberRefs(adapter));
         }
 
-        // Union the bindings of EVERY registered profile, not just ModernProfile: the new-era refs
+        // Union the bindings of EVERY registered profile, not just Profile_1_20_2: the new-era refs
         // (RenderPipeline blit, async skin, NameAndId) are bound only in subprofiles — and a
         // subprofile is exactly where a dead binding could silently grow back as versions are added.
         Set<String> bound = new HashSet<>();

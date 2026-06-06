@@ -1,11 +1,13 @@
-package com.loontail.network.agent.minecraft.version;
+package com.loontail.network.agent.minecraft.version.profiles;
+
+import com.loontail.network.agent.minecraft.version.McVersion;
 
 /**
  * Minecraft 26.1 and newer — the calendar-versioned, <em>deobfuscated</em> era. From
  * {@code 26.1-snapshot-1} Mojang stopped obfuscating the client and stopped shipping
  * {@code client_mappings}, so the runtime already carries Mojmap names and {@link Mappings}
  * resolves every binding to itself (identity). This profile therefore inherits the entire
- * {@link Modern_1_21_11_Profile} surface (2D pose, RenderPipeline blit, event-record input, async
+ * {@link Profile_1_21_11} surface (2D pose, RenderPipeline blit, event-record input, async
  * skins, NameAndId operators, the {@code Identifier} resource location) and claims the calendar era.
  *
  * <p>26.1 moved the client GUI to the render-state extraction model, which renamed the drawing
@@ -26,11 +28,11 @@ package com.loontail.network.agent.minecraft.version;
  * {@code GuiGraphicsExtractor} during {@code extractRenderState} visibly renders (it should — that is
  * the screen's own draw surface) — confirm with a live 26.x launch. See {@code docs/versioning-and-mappings.md}.
  */
-public final class NextGen26Profile extends Modern_1_21_11_Profile {
+public final class Profile_26_1 extends Profile_1_21_11 {
 
     @Override
     public String id() {
-        return "nextgen-26.1+";
+        return "26.1+";
     }
 
     @Override

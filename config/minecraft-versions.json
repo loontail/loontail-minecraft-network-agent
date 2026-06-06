@@ -4,7 +4,7 @@
   "versions": [
     {
       "id": "1.21.4",
-      "profileId": "modern-1.20.2+",
+      "profileId": "1.20.2+",
       "mappingKind": "OBFUSCATED",
       "verified": true,
       "coreOk": true,
@@ -27,7 +27,7 @@
     },
     {
       "id": "1.21.5",
-      "profileId": "modern-1.20.2+",
+      "profileId": "1.20.2+",
       "mappingKind": "OBFUSCATED",
       "verified": true,
       "coreOk": true,
@@ -50,7 +50,7 @@
     },
     {
       "id": "1.21.6",
-      "profileId": "modern-1.21.6-1.21.8",
+      "profileId": "1.21.6-1.21.8",
       "mappingKind": "OBFUSCATED",
       "verified": true,
       "coreOk": true,
@@ -73,7 +73,7 @@
     },
     {
       "id": "1.21.7",
-      "profileId": "modern-1.21.6-1.21.8",
+      "profileId": "1.21.6-1.21.8",
       "mappingKind": "OBFUSCATED",
       "verified": true,
       "coreOk": true,
@@ -96,7 +96,7 @@
     },
     {
       "id": "1.21.8",
-      "profileId": "modern-1.21.6-1.21.8",
+      "profileId": "1.21.6-1.21.8",
       "mappingKind": "OBFUSCATED",
       "verified": true,
       "coreOk": true,
@@ -119,7 +119,7 @@
     },
     {
       "id": "1.21.9",
-      "profileId": "modern-1.21.9-1.21.10",
+      "profileId": "1.21.9-1.21.10",
       "mappingKind": "OBFUSCATED",
       "verified": true,
       "coreOk": true,
@@ -143,7 +143,7 @@
     },
     {
       "id": "1.21.10",
-      "profileId": "modern-1.21.9-1.21.10",
+      "profileId": "1.21.9-1.21.10",
       "mappingKind": "OBFUSCATED",
       "verified": true,
       "coreOk": true,
@@ -167,7 +167,7 @@
     },
     {
       "id": "1.21.11",
-      "profileId": "modern-1.21.11+",
+      "profileId": "1.21.11+",
       "mappingKind": "OBFUSCATED",
       "verified": true,
       "coreOk": true,
@@ -191,7 +191,7 @@
     },
     {
       "id": "26.1",
-      "profileId": "nextgen-26.1+",
+      "profileId": "26.1+",
       "mappingKind": "IDENTITY_RUNTIME",
       "verified": false,
       "coreOk": true,
@@ -215,7 +215,7 @@
     },
     {
       "id": "26.1.1",
-      "profileId": "nextgen-26.1+",
+      "profileId": "26.1+",
       "mappingKind": "IDENTITY_RUNTIME",
       "verified": false,
       "coreOk": true,
@@ -239,7 +239,7 @@
     },
     {
       "id": "26.1.2",
-      "profileId": "nextgen-26.1+",
+      "profileId": "26.1+",
       "mappingKind": "IDENTITY_RUNTIME",
       "verified": false,
       "coreOk": true,

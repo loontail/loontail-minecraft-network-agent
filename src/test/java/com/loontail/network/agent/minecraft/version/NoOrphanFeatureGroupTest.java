@@ -1,5 +1,7 @@
 package com.loontail.network.agent.minecraft.version;
 
+import com.loontail.network.agent.minecraft.version.profiles.Profile_1_20_2;
+
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.EnumSet;
@@ -27,7 +29,7 @@ class NoOrphanFeatureGroupTest {
                     group + " is orphaned: no Capability requires it (and it is not CORE)");
         }
 
-        for (MemberBinding binding : new ModernProfile().bindings()) {
+        for (MemberBinding binding : new Profile_1_20_2().bindings()) {
             assertTrue(claimed.contains(binding.group()),
                     "binding " + binding.ref() + " is in unclaimed group " + binding.group());
         }

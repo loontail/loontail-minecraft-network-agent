@@ -5,7 +5,7 @@ import com.loontail.network.agent.minecraft.version.FeatureGroup;
 import com.loontail.network.agent.minecraft.version.MemberBinding;
 import com.loontail.network.agent.minecraft.version.MemberRef;
 import com.loontail.network.agent.minecraft.version.VersionProfile;
-import com.loontail.network.agent.minecraft.version.VersionProfiles;
+import com.loontail.network.agent.minecraft.version.profiles.VersionProfiles;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;

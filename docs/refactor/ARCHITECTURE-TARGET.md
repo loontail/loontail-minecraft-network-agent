@@ -134,7 +134,7 @@ Every invariant from the task constraints, mapped to **exactly one owning module
 - `VersionProfile` **stays a non-sealed interface** with the hand-ordered `VersionProfiles.PROFILES` registry, narrow→broad. Sealing it would force a `permits` edit per Minecraft version and break D-addprofile. A one-line `// why` on the interface records "intentionally open" (ADR-0021).
 - `MemberBinding` becomes a **sealed `interface … permits ClassRef, MethodRef, FieldRef, CtorRef`** so the dummy `signature=""`/`mapped=true` on class bindings and the `unmappedMethod`/missing-`unmappedField` asymmetry become unrepresentable (ADR-0022). This is the one higher-risk version change; it migrates with `MemberResolver.resolveOne` in the same compile-checked task, behavior-equivalent (same resolved handles).
 - Add `McVersion.isCalendarAtLeast(int year, int drop)` (true for CALENDAR/UNKNOWN) so the calendar era is genuinely "add one profile," symmetric to `isAtLeast` (ADR-0023, closes audit mc-version#58). Carry the pre-release ordinal as a `compareTo` tie-break (mc-version#59).
-- A `// why` note on `ModernProfile` names the protected-fragment override points so the inheritance-as-extension contract is discoverable.
+- A `// why` note on `Profile_1_20_2` names the protected-fragment override points so the inheritance-as-extension contract is discoverable.
 
 **Do NOT:** introduce a sealed `VersionProfile`; add a DI/registry framework; let any concrete MC version string appear outside this package.
 

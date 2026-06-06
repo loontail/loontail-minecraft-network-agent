@@ -4,7 +4,7 @@ import com.loontail.network.agent.minecraft.version.FeatureGroup;
 import com.loontail.network.agent.minecraft.version.HookKind;
 import com.loontail.network.agent.minecraft.version.HookSpec;
 import com.loontail.network.agent.minecraft.version.MemberBinding;
-import com.loontail.network.agent.minecraft.version.NextGen26Profile;
+import com.loontail.network.agent.minecraft.version.profiles.Profile_26_1;
 import com.loontail.network.agent.minecraft.version.VersionProfile;
 
 import org.objectweb.asm.ClassReader;
@@ -27,7 +27,7 @@ import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 
 /**
- * Verifies {@link NextGen26Profile}'s bindings + hooks against the <em>real</em> deobfuscated
+ * Verifies {@link Profile_26_1}'s bindings + hooks against the <em>real</em> deobfuscated
  * 26.x {@code client.jar}. The calendar era ships no {@code client_mappings}, so the offline
  * {@code VersionVerify} (which resolves Mojmap names through a ProGuard table) can only resolve 26.x
  * against an identity table — a tautology. The jar itself, however, carries the real Mojmap names,
@@ -63,7 +63,7 @@ public final class Nextgen26JarVerify {
     }
 
     private void run() {
-        VersionProfile profile = new NextGen26Profile();
+        VersionProfile profile = new Profile_26_1();
         System.out.println("=== " + profile.id() + " vs real jar: " + jar.getName() + " ===");
 
         Map<FeatureGroup, Integer> total = new EnumMap<>(FeatureGroup.class);

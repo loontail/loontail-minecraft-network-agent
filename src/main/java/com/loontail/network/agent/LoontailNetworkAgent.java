@@ -10,7 +10,7 @@ import com.loontail.network.agent.minecraft.MinecraftBridge;
 import com.loontail.network.agent.minecraft.hooks.ScreenTransformer;
 import com.loontail.network.agent.minecraft.version.McVersion;
 import com.loontail.network.agent.minecraft.version.VersionProfile;
-import com.loontail.network.agent.minecraft.version.VersionProfiles;
+import com.loontail.network.agent.minecraft.version.profiles.VersionProfiles;
 import com.loontail.network.agent.minecraft.ui.NetworkUi;
 import com.loontail.network.agent.minecraft.ui.NoopNetworkUi;
 import com.loontail.network.core.BackgroundExecutor;

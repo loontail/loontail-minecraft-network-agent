@@ -42,7 +42,7 @@ import java.util.Set;
 // Sealing would force a `permits` edit for every new version, breaking add-a-profile-only.
 public interface VersionProfile {
 
-    /** A short identifier for logs (e.g. {@code "modern-1.20.2+"}). */
+    /** A short identifier for logs (e.g. {@code "1.20.2+"}). */
     String id();
 
     /** Whether this profile claims to support {@code version}. */
