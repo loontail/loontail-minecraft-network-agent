@@ -1,5 +1,7 @@
 package com.loontail.network.agent.minecraft;
 
+import com.loontail.network.agent.minecraft.version.loader.LoaderNaming;
+
 import com.loontail.network.agent.minecraft.version.HookKind;
 import com.loontail.network.agent.minecraft.version.HookSpec;
 import com.loontail.network.agent.minecraft.version.MemberBinding;
@@ -47,7 +49,7 @@ class MappingsResolutionTest {
         if (!loaded.usable()) {
             Assumptions.abort("mappings unavailable for " + TestEnv.BASELINE);
         }
-        MappingTable mappings = loaded.table();
+        LoaderNaming mappings = loaded.table();
 
         List<String> failures = new ArrayList<>();
         for (MemberBinding binding : profile.bindings()) {
@@ -67,8 +69,8 @@ class MappingsResolutionTest {
         for (HookSpec hook : profile.hooks()) {
             boolean ok;
             try {
-                mappings.obfClass(hook.declaringClass());
-                mappings.obfMethod(hook.declaringClass(), hook.signature());
+                mappings.runtimeClass(hook.declaringClass());
+                mappings.runtimeMethod(hook.declaringClass(), hook.signature());
                 ok = true;
             } catch (IllegalStateException unmapped) {
                 ok = false;
@@ -82,22 +84,22 @@ class MappingsResolutionTest {
     }
 
     /** Returns a human-readable error if the binding fails to resolve, else {@code null}. */
-    private static String resolveError(MappingTable mappings, MemberBinding binding) {
+    private static String resolveError(LoaderNaming mappings, MemberBinding binding) {
         try {
             switch (binding.kind()) {
                 case CLASS, CONSTRUCTOR -> {
                     if (isMojangObfuscated(binding.ownerMojClass())) {
-                        mappings.obfClass(binding.ownerMojClass());
+                        mappings.runtimeClass(binding.ownerMojClass());
                     }
                 }
                 case FIELD -> {
-                    mappings.obfClass(binding.ownerMojClass());
-                    mappings.obfField(binding.ownerMojClass(), binding.signature());
+                    mappings.runtimeClass(binding.ownerMojClass());
+                    mappings.runtimeField(binding.ownerMojClass(), binding.signature());
                 }
                 case METHOD -> {
-                    mappings.obfClass(binding.ownerMojClass());
+                    mappings.runtimeClass(binding.ownerMojClass());
                     if (binding.mapped()) {
-                        mappings.obfMethod(binding.ownerMojClass(), binding.signature());
+                        mappings.runtimeMethod(binding.ownerMojClass(), binding.signature());
                     }
                     // unmapped (JDK-inherited) methods keep their literal name; class is enough
                 }

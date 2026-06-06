@@ -1,5 +1,7 @@
 package com.loontail.network.agent;
 
+import com.loontail.network.agent.minecraft.version.loader.LoaderNaming;
+
 import com.loontail.network.agent.minecraft.hooks.HookBridge;
 import com.loontail.network.agent.minecraft.hooks.Hooks;
 import com.loontail.network.agent.minecraft.ui.NetworkOverlay;
@@ -143,7 +145,7 @@ public final class LoontailNetworkAgent {
                 MappingProvider.prefetch(gameDirPath, version, profile.mappedClasses());
                 return disabled();
             }
-            MappingTable mappings = loaded.table();
+            LoaderNaming mappings = loaded.table();
             instrumentation.addTransformer(
                     new ScreenTransformer(Hooks.targets(mappings, profile.hooks())), false);
             MinecraftBridge bridge = new MinecraftBridge(profile, mappings);

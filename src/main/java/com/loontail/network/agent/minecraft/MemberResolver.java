@@ -1,5 +1,7 @@
 package com.loontail.network.agent.minecraft;
 
+import com.loontail.network.agent.minecraft.version.loader.LoaderNaming;
+
 import com.loontail.network.agent.AgentLog;
 import com.loontail.network.agent.minecraft.version.FeatureGroup;
 import com.loontail.network.agent.minecraft.version.MemberBinding;
@@ -30,11 +32,11 @@ import java.util.Map;
  */
 final class MemberResolver {
 
-    private final MappingTable mappings;
+    private final LoaderNaming mappings;
     private final ClassLoader loader;
     private final Map<String, Class<?>> classCache = new HashMap<>();
 
-    private MemberResolver(MappingTable mappings, ClassLoader loader) {
+    private MemberResolver(LoaderNaming mappings, ClassLoader loader) {
         this.mappings = mappings;
         this.loader = loader;
     }
@@ -43,7 +45,7 @@ final class MemberResolver {
      * Resolve every binding the profile declares. Throws if any
      * {@link FeatureGroup#CORE} member cannot be bound.
      */
-    static MinecraftBindings resolve(VersionProfile profile, MappingTable mappings, ClassLoader loader)
+    static MinecraftBindings resolve(VersionProfile profile, LoaderNaming mappings, ClassLoader loader)
             throws ReflectiveOperationException {
         MemberResolver resolver = new MemberResolver(mappings, loader);
         return resolver.resolveAll(profile);
@@ -101,7 +103,7 @@ final class MemberResolver {
         Class<?> owner = resolveClass(binding.ownerMojClass());
         String memberName = memberName(binding.signature());
         String runtimeName = binding.mapped()
-                ? mappings.obfMethod(binding.ownerMojClass(), binding.signature())
+                ? mappings.runtimeMethod(binding.ownerMojClass(), binding.signature())
                 : memberName;
         Class<?>[] parameters = parameterTypes(binding.signature());
         for (Class<?> type = owner; type != null; type = type.getSuperclass()) {
@@ -120,7 +122,7 @@ final class MemberResolver {
     private Field resolveField(MemberBinding binding) throws ReflectiveOperationException {
         Class<?> owner = resolveClass(binding.ownerMojClass());
         String runtimeName = binding.mapped()
-                ? mappings.obfField(binding.ownerMojClass(), binding.signature())
+                ? mappings.runtimeField(binding.ownerMojClass(), binding.signature())
                 : memberName(binding.signature());
         for (Class<?> type = owner; type != null; type = type.getSuperclass()) {
             try {
@@ -163,7 +165,7 @@ final class MemberResolver {
             return Class.forName(mojClass, false, loader);
         }
         try {
-            return Class.forName(mappings.obfClass(mojClass), false, loader);
+            return Class.forName(mappings.runtimeClass(mojClass), false, loader);
         } catch (IllegalStateException unmapped) {
             // Not a Minecraft class (e.g. an authlib library type): load by real name.
             return Class.forName(mojClass, false, loader);

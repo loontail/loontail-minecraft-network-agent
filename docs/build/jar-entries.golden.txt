@@ -111,6 +111,8 @@ com/loontail/network/agent/minecraft/version/MemberBinding.class
 com/loontail/network/agent/minecraft/version/MemberKind.class
 com/loontail/network/agent/minecraft/version/MemberRef.class
 com/loontail/network/agent/minecraft/version/VersionProfile.class
+com/loontail/network/agent/minecraft/version/loader/
+com/loontail/network/agent/minecraft/version/loader/LoaderNaming.class
 com/loontail/network/agent/minecraft/version/profiles/
 com/loontail/network/agent/minecraft/version/profiles/Profile_1_20_2.class
 com/loontail/network/agent/minecraft/version/profiles/Profile_1_21_11.class

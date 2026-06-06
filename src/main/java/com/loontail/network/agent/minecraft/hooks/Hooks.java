@@ -1,5 +1,7 @@
 package com.loontail.network.agent.minecraft.hooks;
 
+import com.loontail.network.agent.minecraft.version.loader.LoaderNaming;
+
 import com.loontail.network.agent.AgentLog;
 import com.loontail.network.agent.minecraft.MappingTable;
 import com.loontail.network.agent.minecraft.version.HookKind;
@@ -28,13 +30,13 @@ public final class Hooks {
      * doesn't declare the method on this version) is skipped, not fatal — so a
      * single missing input method disables only that input, never the whole UI.
      */
-    public static Map<String, List<ScreenTransformer.Hook>> targets(MappingTable mappings,
+    public static Map<String, List<ScreenTransformer.Hook>> targets(LoaderNaming mappings,
                                                                     List<HookSpec> specs) {
         Map<String, List<ScreenTransformer.Hook>> targets = new HashMap<>();
         for (HookSpec spec : specs) {
             try {
-                String instrumentInternal = mappings.obfClass(spec.instrumentClass()).replace('.', '/');
-                String methodName = mappings.obfMethod(spec.declaringClass(), spec.signature());
+                String instrumentInternal = mappings.runtimeClass(spec.instrumentClass()).replace('.', '/');
+                String methodName = mappings.runtimeMethod(spec.declaringClass(), spec.signature());
                 String descriptor = descriptor(mappings, spec.signature(), returnDescriptor(spec.kind()));
                 ScreenTransformer.Hook hook =
                         new ScreenTransformer.Hook(methodName, descriptor, spec.kind());
@@ -48,7 +50,7 @@ public final class Hooks {
     }
 
     /** The obfuscated JVM descriptor for {@code (params)returnDescriptor}. */
-    private static String descriptor(MappingTable mappings, String signature, String returnDescriptor) {
+    private static String descriptor(LoaderNaming mappings, String signature, String returnDescriptor) {
         int open = signature.indexOf('(');
         int close = signature.indexOf(')');
         String inside = signature.substring(open + 1, close).trim();
@@ -69,7 +71,7 @@ public final class Hooks {
         };
     }
 
-    private static String typeDescriptor(MappingTable mappings, String mojType) {
+    private static String typeDescriptor(LoaderNaming mappings, String mojType) {
         switch (mojType) {
             case "int": return "I";
             case "long": return "J";
@@ -88,12 +90,12 @@ public final class Hooks {
         }
     }
 
-    private static String internalName(MappingTable mappings, String mojType) {
+    private static String internalName(LoaderNaming mappings, String mojType) {
         if (mojType.startsWith("java.") || mojType.startsWith("javax.")) {
             return mojType.replace('.', '/');
         }
         try {
-            return mappings.obfClass(mojType).replace('.', '/');
+            return mappings.runtimeClass(mojType).replace('.', '/');
         } catch (IllegalStateException unmapped) {
             return mojType.replace('.', '/');
         }

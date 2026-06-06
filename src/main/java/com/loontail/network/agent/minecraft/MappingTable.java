@@ -1,5 +1,7 @@
 package com.loontail.network.agent.minecraft;
 
+import com.loontail.network.agent.minecraft.version.loader.LoaderNaming;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -21,7 +23,7 @@ import java.util.Set;
  * {@link com.loontail.network.agent.minecraft.hooks.Hooks} depend only on this pure
  * table, so the obfuscated outputs they share stay byte-stable.
  */
-public final class MappingTable {
+public final class MappingTable implements LoaderNaming {
 
     /** Per-class member tables (obf names keyed by Mojmap signature). */
     private static final class ClassEntry {
@@ -134,7 +136,8 @@ public final class MappingTable {
 
     // --- Resolution --------------------------------------------------------
 
-    public String obfClass(String mojClass) {
+    @Override
+    public String runtimeClass(String mojClass) {
         if (identity) {
             return mojClass;
         }
@@ -146,7 +149,8 @@ public final class MappingTable {
     }
 
     /** @param signature e.g. {@code "fill(int,int,int,int,int)"} (Mojmap types) */
-    public String obfMethod(String mojClass, String signature) {
+    @Override
+    public String runtimeMethod(String mojClass, String signature) {
         if (identity) {
             return methodName(signature);
         }
@@ -158,7 +162,8 @@ public final class MappingTable {
         return obf;
     }
 
-    public String obfField(String mojClass, String fieldName) {
+    @Override
+    public String runtimeField(String mojClass, String fieldName) {
         if (identity) {
             return fieldName;
         }

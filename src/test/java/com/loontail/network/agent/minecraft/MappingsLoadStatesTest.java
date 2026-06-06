@@ -48,7 +48,7 @@ class MappingsLoadStatesTest {
         MappingProvider.Loaded loaded = MappingProvider.load(gameDir, "1.21.4", KEEP);
         assertTrue(loaded.source() instanceof MappingSource.Obfuscated, "present client.txt -> OBFUSCATED");
         assertTrue(loaded.usable(), "obfuscated source is usable");
-        assertEquals("a", loaded.table().obfClass("net.minecraft.client.Foo"),
+        assertEquals("a", loaded.table().runtimeClass("net.minecraft.client.Foo"),
                 "obfuscated table resolves the mapped class");
     }
 
@@ -61,7 +61,7 @@ class MappingsLoadStatesTest {
                 "26.1 with no client_mappings -> IDENTITY_RUNTIME");
         assertTrue(loaded.usable(), "identity runtime is usable");
         assertEquals("net.minecraft.client.Foo",
-                loaded.table().obfClass("net.minecraft.client.Foo"), "identity resolves to itself");
+                loaded.table().runtimeClass("net.minecraft.client.Foo"), "identity resolves to itself");
     }
 
     /** A calendar version with no metadata at all is still identity (the verifier layout). */

@@ -1,5 +1,7 @@
 package com.loontail.network.agent.minecraft;
 
+import com.loontail.network.agent.minecraft.version.loader.LoaderNaming;
+
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.loontail.network.agent.AgentLog;
@@ -47,7 +49,7 @@ public final class MappingProvider {
 
     /** The outcome of {@link #load}: why the mappings were/weren't obtained, plus the
      *  usable table ({@code null} in safe-mode). */
-    public record Loaded(MappingSource source, MappingTable table) {
+    public record Loaded(MappingSource source, LoaderNaming table) {
         /** True when a usable table was produced (an obfuscated table or identity). */
         public boolean usable() {
             return table != null;

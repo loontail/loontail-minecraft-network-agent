@@ -1,5 +1,7 @@
 package com.loontail.network.agent.minecraft;
 
+import com.loontail.network.agent.minecraft.version.loader.LoaderNaming;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -44,23 +46,23 @@ class MappingsParseTest {
 
             MappingProvider.Loaded loaded = MappingProvider.load(root, "1.21.4", Set.of(MINECRAFT));
             assertTrue(loaded.usable(), "synthetic client.txt parses");
-            MappingTable mappings = loaded.table();
+            LoaderNaming mappings = loaded.table();
 
-            assertEquals("abc", mappings.obfClass(MINECRAFT), "class header maps to obf name");
-            assertEquals("e", mappings.obfField(MINECRAFT, "font"), "field maps to obf name");
-            assertEquals("Q", mappings.obfMethod(MINECRAFT, "getInstance()"),
+            assertEquals("abc", mappings.runtimeClass(MINECRAFT), "class header maps to obf name");
+            assertEquals("e", mappings.runtimeField(MINECRAFT, "font"), "field maps to obf name");
+            assertEquals("Q", mappings.runtimeMethod(MINECRAFT, "getInstance()"),
                     "no-prefix method maps to obf name");
-            assertEquals("m", mappings.obfMethod(MINECRAFT, "fill(int,int,int,int,int)"),
+            assertEquals("m", mappings.runtimeMethod(MINECRAFT, "fill(int,int,int,int,int)"),
                     "line-number-prefixed method maps to obf name");
 
             // Class headers are recorded for every class, even when members are not kept.
-            assertEquals("xyz", mappings.obfClass(LEVEL), "non-kept class still maps its name");
-            assertThrows(() -> mappings.obfField(LEVEL, "gameTime"),
+            assertEquals("xyz", mappings.runtimeClass(LEVEL), "non-kept class still maps its name");
+            assertThrows(() -> mappings.runtimeField(LEVEL, "gameTime"),
                     "members of a non-kept class are not stored");
 
             // A real (non-identity) table throws on a miss instead of echoing the name.
-            assertThrows(() -> mappings.obfClass("net.minecraft.Nope"), "unmapped class throws");
-            assertThrows(() -> mappings.obfMethod(MINECRAFT, "noSuch()"), "unmapped method throws");
+            assertThrows(() -> mappings.runtimeClass("net.minecraft.Nope"), "unmapped class throws");
+            assertThrows(() -> mappings.runtimeMethod(MINECRAFT, "noSuch()"), "unmapped method throws");
         } finally {
             deleteRecursively(root);
         }

@@ -1,5 +1,7 @@
 package com.loontail.network.agent.test;
 
+import com.loontail.network.agent.minecraft.version.loader.LoaderNaming;
+
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -89,7 +91,7 @@ public final class VersionVerify {
     }
 
     private static Row report(String version, VersionProfile profile, String mappingKind,
-                              MappingTable mappings) {
+                              LoaderNaming mappings) {
         Map<FeatureGroup, Integer> total = new EnumMap<>(FeatureGroup.class);
         Map<FeatureGroup, List<String>> unresolved = new EnumMap<>(FeatureGroup.class);
         for (MemberBinding binding : profile.bindings()) {
@@ -116,8 +118,8 @@ public final class VersionVerify {
         for (HookSpec hook : profile.hooks()) {
             boolean ok;
             try {
-                mappings.obfClass(hook.declaringClass());
-                mappings.obfMethod(hook.declaringClass(), hook.signature());
+                mappings.runtimeClass(hook.declaringClass());
+                mappings.runtimeMethod(hook.declaringClass(), hook.signature());
                 ok = true;
             } catch (IllegalStateException unmapped) {
                 ok = false;
@@ -208,22 +210,22 @@ public final class VersionVerify {
         return base.resolve("config").resolve("minecraft-versions.json");
     }
 
-    private static String resolveError(MappingTable mappings, MemberBinding binding) {
+    private static String resolveError(LoaderNaming mappings, MemberBinding binding) {
         try {
             switch (binding.kind()) {
                 case CLASS, CONSTRUCTOR -> {
                     if (isMojangObfuscated(binding.ownerMojClass())) {
-                        mappings.obfClass(binding.ownerMojClass());
+                        mappings.runtimeClass(binding.ownerMojClass());
                     }
                 }
                 case FIELD -> {
-                    mappings.obfClass(binding.ownerMojClass());
-                    mappings.obfField(binding.ownerMojClass(), binding.signature());
+                    mappings.runtimeClass(binding.ownerMojClass());
+                    mappings.runtimeField(binding.ownerMojClass(), binding.signature());
                 }
                 case METHOD -> {
-                    mappings.obfClass(binding.ownerMojClass());
+                    mappings.runtimeClass(binding.ownerMojClass());
                     if (binding.mapped()) {
-                        mappings.obfMethod(binding.ownerMojClass(), binding.signature());
+                        mappings.runtimeMethod(binding.ownerMojClass(), binding.signature());
                     }
                 }
             }

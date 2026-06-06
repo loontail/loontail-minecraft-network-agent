@@ -231,7 +231,7 @@ class MappingsIntegrityTest {
                 "26.1.2 without metadata -> IDENTITY_RUNTIME");
         assertTrue(loaded.usable(), "identity runtime is usable");
         assertEquals("net.minecraft.client.Foo",
-                loaded.table().obfClass("net.minecraft.client.Foo"),
+                loaded.table().runtimeClass("net.minecraft.client.Foo"),
                 "identity resolves every name to itself (no obfuscation table)");
     }
 }

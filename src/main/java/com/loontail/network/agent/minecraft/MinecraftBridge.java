@@ -1,5 +1,7 @@
 package com.loontail.network.agent.minecraft;
 
+import com.loontail.network.agent.minecraft.version.loader.LoaderNaming;
+
 import com.loontail.network.agent.AgentLog;
 import com.loontail.network.agent.minecraft.ops.AvatarOps;
 import com.loontail.network.agent.minecraft.ops.DrawOps;
@@ -68,11 +70,11 @@ public final class MinecraftBridge implements McClient {
     private static final Failed FAILED = new Failed();
 
     private final VersionProfile profile;
-    private final MappingTable mappings;
+    private final LoaderNaming mappings;
 
     private volatile BridgeState state = UNBOUND;
 
-    public MinecraftBridge(VersionProfile profile, MappingTable mappings) {
+    public MinecraftBridge(VersionProfile profile, LoaderNaming mappings) {
         this.profile = profile;
         this.mappings = mappings;
     }

@@ -1,5 +1,7 @@
 package com.loontail.network.agent.minecraft;
 
+import com.loontail.network.agent.minecraft.version.loader.LoaderNaming;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
@@ -55,10 +57,10 @@ final class MemberResolverFieldTest {
             Files.writeString(versionDir.resolve("client.txt"), CLIENT_TXT, StandardCharsets.UTF_8);
 
             MappingProvider.Loaded loaded = MappingProvider.load(root, "1.21.4", java.util.Set.of(FIXTURE));
-            MappingTable table = loaded.table();
+            LoaderNaming table = loaded.table();
 
             // Sanity: the table really maps the Mojmap field name to the fixture's real field.
-            assertEquals("obfFieldName", table.obfField(FIXTURE, "mojFieldName"),
+            assertEquals("obfFieldName", table.runtimeField(FIXTURE, "mojFieldName"),
                     "the synthetic table maps mojFieldName -> obfFieldName");
 
             VersionProfile profile = new FieldProfile();

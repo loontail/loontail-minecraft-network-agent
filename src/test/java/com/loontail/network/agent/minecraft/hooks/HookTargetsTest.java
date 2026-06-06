@@ -1,5 +1,7 @@
 package com.loontail.network.agent.minecraft.hooks;
 
+import com.loontail.network.agent.minecraft.version.loader.LoaderNaming;
+
 import com.loontail.network.agent.minecraft.MappingProvider;
 import com.loontail.network.agent.minecraft.MappingTable;
 import com.loontail.network.agent.minecraft.version.HookKind;
@@ -50,7 +52,7 @@ class HookTargetsTest {
         if (!loaded.usable()) {
             Assumptions.abort("mappings unavailable for " + TestEnv.BASELINE);
         }
-        MappingTable mappings = loaded.table();
+        LoaderNaming mappings = loaded.table();
 
         Map<String, List<ScreenTransformer.Hook>> targets = Hooks.targets(mappings, profile.hooks());
         assertTrue(!targets.isEmpty(), "targets resolved");
@@ -86,7 +88,7 @@ class HookTargetsTest {
         // The instrumented render method is `render` (NOT `renderBackground`;
         // `extractRenderState` on the 26.x profile). Its obfuscated name is declared on the
         // base Screen table, and TitleScreen's override is hooked under that same name.
-        String renderObf = mappings.obfMethod(SCREEN, RENDER_SIGNATURE);
+        String renderObf = mappings.runtimeMethod(SCREEN, RENDER_SIGNATURE);
         assertTrue(renderObf != null && !renderObf.isEmpty(),
                 "Screen.render resolves to an obfuscated name");
         String renderDescriptor = "(L" + internal(mappings, GUI_GRAPHICS) + ";IIF)V";
@@ -114,7 +116,7 @@ class HookTargetsTest {
                 label + " RENDER_OVERLAY descriptor is render(GuiGraphics,int,int,float)V");
     }
 
-    private static String internal(MappingTable mappings, String mojClass) {
-        return mappings.obfClass(mojClass).replace('.', '/');
+    private static String internal(LoaderNaming mappings, String mojClass) {
+        return mappings.runtimeClass(mojClass).replace('.', '/');
     }
 }
