@@ -1,6 +1,10 @@
 package com.loontail.network.agent;
 
-import com.loontail.network.agent.test.Assert;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * Converts the load-bearing "the Minecraft access token is never read" guarantee from prose
@@ -8,9 +12,10 @@ import com.loontail.network.agent.test.Assert;
  * {@code --accessToken}/{@code --xuid}/{@code --clientId}) must leave none of those secrets
  * in any parsed {@code Result} field, while the safe args (uuid/username/version) are read.
  */
-public final class LaunchSessionSecurityTest {
+class LaunchSessionSecurityTest {
 
-    public static void run() {
+    @Test
+    void parsedResultNeverCarriesTheAccessTokenOrSecrets() {
         String saved = System.getProperty("sun.java.command");
         try {
             System.setProperty("sun.java.command",
@@ -30,15 +35,15 @@ public final class LaunchSessionSecurityTest {
             };
             for (String secret : secrets) {
                 for (String field : fields) {
-                    Assert.isFalse(field.contains(secret),
+                    assertFalse(field.contains(secret),
                             "secret '" + secret + "' must not appear in a parsed field (was '" + field + "')");
                 }
             }
 
             // The safe fields were still read.
-            Assert.equals("1.21.4", result.minecraftVersion(), "version is read");
-            Assert.equals("Steve", result.session().username(), "username is read");
-            Assert.notNull(result.session().minecraftUuid(), "uuid is read");
+            assertEquals("1.21.4", result.minecraftVersion(), "version is read");
+            assertEquals("Steve", result.session().username(), "username is read");
+            assertNotNull(result.session().minecraftUuid(), "uuid is read");
         } finally {
             if (saved == null) {
                 System.clearProperty("sun.java.command");

@@ -1,6 +1,10 @@
 package com.loontail.network.core.presence;
 
-import com.loontail.network.agent.test.Assert;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.loontail.network.core.api.Dtos;
 import com.loontail.network.core.api.NetworkApi;
 import com.loontail.network.core.diag.TestLog;
@@ -13,6 +17,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 
+import org.junit.jupiter.api.Test;
+
 /**
  * Pins the host-world epoch guard (audit core-session#12, ADR-0009). {@code createWorldSession}
  * returns a future the test completes by hand, so the {@code openWorld} success callback can be
@@ -20,11 +26,12 @@ import java.util.concurrent.ScheduledExecutorService;
  * session, {@code isHostingWorld()} stays false). A second scenario confirms the in-order open
  * (callback before any close) still records the world, so the guard only drops the racing case.
  */
-public final class PresenceEpochRaceTest {
+class PresenceEpochRaceTest {
 
     private static final UUID WORLD = UUID.fromString("44444444-4444-4444-4444-444444444444");
 
-    public static void run() {
+    @Test
+    void staleOpenCallbackAfterCloseDoesNotResurrectHosting() {
         openSuccessAfterCloseNoOps();
         openSuccessBeforeCloseStillHosts();
     }
@@ -40,24 +47,24 @@ public final class PresenceEpochRaceTest {
         PresenceService presence = new PresenceService(api, new FakeSession(), TestLog.NOOP, scheduler);
         try {
             CompletableFuture<UUID> opened = presence.openWorld(false, 25565);
-            Assert.isFalse(presence.isHostingWorld(), "open is still pending — not hosting yet");
+            assertFalse(presence.isHostingWorld(), "open is still pending — not hosting yet");
 
             presence.closeWorld();
-            Assert.isFalse(presence.isHostingWorld(), "closeWorld leaves no host state");
+            assertFalse(presence.isHostingWorld(), "closeWorld leaves no host state");
 
             // The create future now completes — the stale success callback arrives after the close.
             api.createGate.complete(world());
             opened.join();
 
-            Assert.isFalse(presence.isHostingWorld(),
+            assertFalse(presence.isHostingWorld(),
                     "stale open-after-close callback must NOT resurrect hosting");
-            Assert.isNull(presence.currentWorldSessionId(),
+            assertNull(presence.currentWorldSessionId(),
                     "no world id is resurrected by the stale callback");
-            Assert.isNull(presence.currentWorld(), "no cached world is resurrected");
-            Assert.equals(-1, presence.lanPort(), "no lan port is resurrected");
+            assertNull(presence.currentWorld(), "no cached world is resurrected");
+            assertEquals(-1, presence.lanPort(), "no lan port is resurrected");
             // closeWorld ran before the id resolved (the create was still pending), so there was
             // no backend session to close; the stale callback must not issue one either.
-            Assert.equals(0, api.closeCalls, "no backend close — the world id never reached closeWorld");
+            assertEquals(0, api.closeCalls, "no backend close — the world id never reached closeWorld");
         } finally {
             presence.shutdown();
             scheduler.shutdownNow();
@@ -74,12 +81,12 @@ public final class PresenceEpochRaceTest {
             api.createGate.complete(world());
             UUID id = opened.join();
 
-            Assert.equals(WORLD, id, "openWorld resolves with the new world id");
-            Assert.isTrue(presence.isHostingWorld(), "in-order open records hosting state");
-            Assert.equals(WORLD, presence.currentWorldSessionId(), "world id is recorded");
-            Assert.equals(25565, presence.lanPort(), "lan port is recorded");
-            Assert.isTrue(presence.isJoinable(), "free-join world is joinable");
-            Assert.equals(NetworkStatus.JOINABLE, api.lastStatus, "free-join advertises JOINABLE");
+            assertEquals(WORLD, id, "openWorld resolves with the new world id");
+            assertTrue(presence.isHostingWorld(), "in-order open records hosting state");
+            assertEquals(WORLD, presence.currentWorldSessionId(), "world id is recorded");
+            assertEquals(25565, presence.lanPort(), "lan port is recorded");
+            assertTrue(presence.isJoinable(), "free-join world is joinable");
+            assertEquals(NetworkStatus.JOINABLE, api.lastStatus, "free-join advertises JOINABLE");
         } finally {
             presence.shutdown();
             scheduler.shutdownNow();

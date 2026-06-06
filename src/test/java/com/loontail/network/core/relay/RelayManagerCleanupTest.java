@@ -1,10 +1,13 @@
 package com.loontail.network.core.relay;
 
-import com.loontail.network.agent.test.Assert;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import com.loontail.network.core.diag.TestLog;
 
 import java.net.http.HttpClient;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * Pins the closer-list lifecycle (the unbounded-growth finding): {@code closeAll()} runs
@@ -12,9 +15,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  * is a no-op. Uses the package-private {@code register} seam so it stays offline (real relays
  * would open a network tunnel).
  */
-public final class RelayManagerCleanupTest {
+class RelayManagerCleanupTest {
 
-    public static void run() {
+    @Test
+    void closeAllRunsEachCloserOnceAndIsIdempotent() {
         RelayManager manager = new RelayManager(
                 "ws://localhost:8080", () -> "token", () -> 12345, TestLog.NOOP,
                 HttpClient.newHttpClient());
@@ -23,13 +27,13 @@ public final class RelayManagerCleanupTest {
         manager.register(closes::incrementAndGet);
         manager.register(closes::incrementAndGet);
         manager.register(closes::incrementAndGet);
-        Assert.equals(3, manager.openRelayCount(), "three closers registered");
+        assertEquals(3, manager.openRelayCount(), "three closers registered");
 
         manager.closeAll();
-        Assert.equals(3, closes.get(), "each closer ran exactly once");
-        Assert.equals(0, manager.openRelayCount(), "closer list emptied");
+        assertEquals(3, closes.get(), "each closer ran exactly once");
+        assertEquals(0, manager.openRelayCount(), "closer list emptied");
 
         manager.closeAll();
-        Assert.equals(3, closes.get(), "a second closeAll runs nothing (idempotent)");
+        assertEquals(3, closes.get(), "a second closeAll runs nothing (idempotent)");
     }
 }

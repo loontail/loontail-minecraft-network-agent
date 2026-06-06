@@ -50,8 +50,8 @@ tasks.named('test') {
         exceptionFormat = 'full'
     }
     // why: turn a silent discovery/classpath regression that runs ~no tests into a red
-    // build. Counts executed tests (dynamic tests included); the floor sits below the
-    // current total so a legitimate contract-skip (cached client.txt absent) never reds.
+    // build. Counts executed tests; the floor sits well below the current total so a
+    // legitimate contract-skip (cached client.txt absent) never reds.
     def minExecutedTests = 35
     def executedTests = new java.util.concurrent.atomic.AtomicInteger(0)
     afterTest { desc, result -> executedTests.incrementAndGet() }

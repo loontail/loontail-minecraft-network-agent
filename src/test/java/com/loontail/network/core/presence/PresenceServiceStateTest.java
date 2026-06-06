@@ -1,6 +1,10 @@
 package com.loontail.network.core.presence;
 
-import com.loontail.network.agent.test.Assert;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.loontail.network.core.api.Dtos;
 import com.loontail.network.core.api.NetworkApi;
 import com.loontail.network.core.diag.TestLog;
@@ -17,6 +21,8 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.junit.jupiter.api.Test;
+
 /**
  * Pins the host world-session state machine that gates relay/advertising. Uses a
  * recording {@link NetworkApiClient} returning completed futures and an authentication
@@ -25,11 +31,12 @@ import java.util.concurrent.atomic.AtomicInteger;
  * {@code updateWorldSettings} update it; {@code closeWorld} clears it; and an
  * unauthenticated session never issues a remote call (no impossible local state).
  */
-public final class PresenceServiceStateTest {
+class PresenceServiceStateTest {
 
     private static final UUID WORLD = UUID.fromString("33333333-3333-3333-3333-333333333333");
 
-    public static void run() {
+    @Test
+    void hostWorldStateMachineTransitionsCorrectly() {
         initialStateIsNotHosting();
         openWorldSetsHostingState();
         openWorldJoinableAdvertisesJoinable();
@@ -44,11 +51,11 @@ public final class PresenceServiceStateTest {
 
     private static void initialStateIsNotHosting() {
         withPresence((api, session, presence) -> {
-            Assert.isFalse(presence.isHostingWorld(), "fresh service is not hosting");
-            Assert.isFalse(presence.isJoinable(), "fresh service is not joinable");
-            Assert.isNull(presence.currentWorld(), "no world before openWorld");
-            Assert.isNull(presence.currentWorldSessionId(), "no world id before openWorld");
-            Assert.equals(-1, presence.lanPort(), "no lan port before openWorld");
+            assertFalse(presence.isHostingWorld(), "fresh service is not hosting");
+            assertFalse(presence.isJoinable(), "fresh service is not joinable");
+            assertNull(presence.currentWorld(), "no world before openWorld");
+            assertNull(presence.currentWorldSessionId(), "no world id before openWorld");
+            assertEquals(-1, presence.lanPort(), "no lan port before openWorld");
         });
     }
 
@@ -57,14 +64,14 @@ public final class PresenceServiceStateTest {
             api.worldToReturn = world("host_only");
             UUID id = presence.openWorld(false, 25565).join();
 
-            Assert.equals(WORLD, id, "openWorld resolves with the new world id");
-            Assert.isTrue(presence.isHostingWorld(), "openWorld sets hosting state");
-            Assert.equals(WORLD, presence.currentWorldSessionId(), "world id is recorded");
-            Assert.equals(25565, presence.lanPort(), "lan port is recorded");
-            Assert.isFalse(presence.isJoinable(), "approval-only world is not joinable");
-            Assert.equals(Integer.valueOf(5), api.lastMaxPlayers, "world created with the fixed cap");
-            Assert.equals(NetworkStatus.IN_WORLD, api.lastStatus, "approval-only advertises IN_WORLD");
-            Assert.equals(WORLD, api.lastStatusWorld, "status carries the world id");
+            assertEquals(WORLD, id, "openWorld resolves with the new world id");
+            assertTrue(presence.isHostingWorld(), "openWorld sets hosting state");
+            assertEquals(WORLD, presence.currentWorldSessionId(), "world id is recorded");
+            assertEquals(25565, presence.lanPort(), "lan port is recorded");
+            assertFalse(presence.isJoinable(), "approval-only world is not joinable");
+            assertEquals(Integer.valueOf(5), api.lastMaxPlayers, "world created with the fixed cap");
+            assertEquals(NetworkStatus.IN_WORLD, api.lastStatus, "approval-only advertises IN_WORLD");
+            assertEquals(WORLD, api.lastStatusWorld, "status carries the world id");
         });
     }
 
@@ -72,8 +79,8 @@ public final class PresenceServiceStateTest {
         withPresence((api, session, presence) -> {
             api.worldToReturn = world("host_only");
             presence.openWorld(true, 25565).join();
-            Assert.isTrue(presence.isJoinable(), "free-join world is joinable");
-            Assert.equals(NetworkStatus.JOINABLE, api.lastStatus, "free-join advertises JOINABLE");
+            assertTrue(presence.isJoinable(), "free-join world is joinable");
+            assertEquals(NetworkStatus.JOINABLE, api.lastStatus, "free-join advertises JOINABLE");
         });
     }
 
@@ -84,10 +91,10 @@ public final class PresenceServiceStateTest {
             int statusCallsBefore = api.statusCalls;
 
             presence.setJoinable(true);
-            Assert.isTrue(presence.isJoinable(), "setJoinable flips the local flag");
-            Assert.equals(statusCallsBefore + 1, api.statusCalls, "setJoinable issues one status update");
-            Assert.equals(NetworkStatus.JOINABLE, api.lastStatus, "setJoinable advertises JOINABLE");
-            Assert.equals(WORLD, api.lastStatusWorld, "status update targets the open world");
+            assertTrue(presence.isJoinable(), "setJoinable flips the local flag");
+            assertEquals(statusCallsBefore + 1, api.statusCalls, "setJoinable issues one status update");
+            assertEquals(NetworkStatus.JOINABLE, api.lastStatus, "setJoinable advertises JOINABLE");
+            assertEquals(WORLD, api.lastStatusWorld, "status update targets the open world");
         });
     }
 
@@ -99,10 +106,10 @@ public final class PresenceServiceStateTest {
 
             Dtos.WorldSessionDto result =
                     presence.updateWorldSettings(null, "friends_of_friends").join();
-            Assert.equals(1, api.updateCalls, "updateWorldSettings issues one update");
-            Assert.equals("friends_of_friends", api.lastInvitePolicy, "the invite policy is forwarded");
-            Assert.equals("friends_of_friends", result.invitePolicyOrDefault(), "result carries the policy");
-            Assert.equals("friends_of_friends", presence.currentWorld().invitePolicyOrDefault(),
+            assertEquals(1, api.updateCalls, "updateWorldSettings issues one update");
+            assertEquals("friends_of_friends", api.lastInvitePolicy, "the invite policy is forwarded");
+            assertEquals("friends_of_friends", result.invitePolicyOrDefault(), "result carries the policy");
+            assertEquals("friends_of_friends", presence.currentWorld().invitePolicyOrDefault(),
                     "the cached world is updated");
         });
     }
@@ -110,8 +117,8 @@ public final class PresenceServiceStateTest {
     private static void updateWorldSettingsIsNoopWhenNotHosting() {
         withPresence((api, session, presence) -> {
             Dtos.WorldSessionDto result = presence.updateWorldSettings(null, "friends_of_friends").join();
-            Assert.isNull(result, "not hosting returns the (null) cached world");
-            Assert.equals(0, api.updateCalls, "not hosting issues no update call");
+            assertNull(result, "not hosting returns the (null) cached world");
+            assertEquals(0, api.updateCalls, "not hosting issues no update call");
         });
     }
 
@@ -121,13 +128,13 @@ public final class PresenceServiceStateTest {
             presence.openWorld(true, 25565).join();
 
             presence.closeWorld();
-            Assert.isFalse(presence.isHostingWorld(), "closeWorld clears hosting state");
-            Assert.isNull(presence.currentWorld(), "closeWorld clears the cached world");
-            Assert.isNull(presence.currentWorldSessionId(), "closeWorld clears the world id");
-            Assert.equals(-1, presence.lanPort(), "closeWorld clears the lan port");
-            Assert.isFalse(presence.isJoinable(), "closeWorld clears the joinable flag");
-            Assert.equals(1, api.closeCalls, "closeWorld closes the remote session once");
-            Assert.equals(WORLD, api.lastClosed, "the right world session is closed");
+            assertFalse(presence.isHostingWorld(), "closeWorld clears hosting state");
+            assertNull(presence.currentWorld(), "closeWorld clears the cached world");
+            assertNull(presence.currentWorldSessionId(), "closeWorld clears the world id");
+            assertEquals(-1, presence.lanPort(), "closeWorld clears the lan port");
+            assertFalse(presence.isJoinable(), "closeWorld clears the joinable flag");
+            assertEquals(1, api.closeCalls, "closeWorld closes the remote session once");
+            assertEquals(WORLD, api.lastClosed, "the right world session is closed");
         });
     }
 
@@ -139,11 +146,11 @@ public final class PresenceServiceStateTest {
         PresenceService presence = new PresenceService(api, session, TestLog.NOOP, scheduler);
         try {
             presence.setJoinable(true);
-            Assert.isTrue(presence.isJoinable(), "setJoinable updates the local flag even unauthenticated");
-            Assert.equals(0, api.statusCalls, "setJoinable issues no remote call when not hosting");
+            assertTrue(presence.isJoinable(), "setJoinable updates the local flag even unauthenticated");
+            assertEquals(0, api.statusCalls, "setJoinable issues no remote call when not hosting");
 
             presence.closeWorld();
-            Assert.equals(0, api.closeCalls, "closeWorld issues no remote call when not hosting");
+            assertEquals(0, api.closeCalls, "closeWorld issues no remote call when not hosting");
         } finally {
             presence.shutdown();
             scheduler.shutdownNow();
@@ -164,14 +171,14 @@ public final class PresenceServiceStateTest {
             session.authenticated = false;
 
             presence.setJoinable(true);
-            Assert.isTrue(presence.isJoinable(), "setJoinable updates the local flag even unauthenticated");
-            Assert.equals(statusCallsWhileHosting, api.statusCalls,
+            assertTrue(presence.isJoinable(), "setJoinable updates the local flag even unauthenticated");
+            assertEquals(statusCallsWhileHosting, api.statusCalls,
                     "the auth guard blocks setJoinable's remote call while still hosting");
 
             presence.closeWorld();
-            Assert.equals(0, api.closeCalls,
+            assertEquals(0, api.closeCalls,
                     "the auth guard blocks closeWorld's remote call though a world was open");
-            Assert.isFalse(presence.isHostingWorld(), "closeWorld still clears local state when unauthenticated");
+            assertFalse(presence.isHostingWorld(), "closeWorld still clears local state when unauthenticated");
         });
     }
 
@@ -187,7 +194,7 @@ public final class PresenceServiceStateTest {
         try {
             presence.start();
             presence.start();
-            Assert.equals(1, scheduler.fixedRateSchedules.get(),
+            assertEquals(1, scheduler.fixedRateSchedules.get(),
                     "a second start() does not schedule a second heartbeat");
         } finally {
             presence.shutdown();
