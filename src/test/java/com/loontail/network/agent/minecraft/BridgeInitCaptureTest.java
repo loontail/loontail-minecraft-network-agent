@@ -1,5 +1,6 @@
 package com.loontail.network.agent.minecraft;
 
+import com.loontail.network.agent.minecraft.hooks.HookDispatcher;
 import com.loontail.network.agent.minecraft.hooks.LoontailHooks;
 import com.loontail.network.agent.minecraft.version.Capability;
 import org.junit.jupiter.api.Test;
@@ -30,7 +31,7 @@ class BridgeInitCaptureTest {
     @Test
     void loaderCapturedFromFirstRenderEnterScreensLoader() {
         RecordingClient bridge = new RecordingClient();
-        LoontailHooks.install(null, bridge);
+        LoontailHooks.setSink(new HookDispatcher(null, bridge));
 
         ScreenLoader screenLoader = new ScreenLoader();
         Object screen = newScreen(screenLoader, "loontail$Screen$A");
@@ -49,7 +50,7 @@ class BridgeInitCaptureTest {
     @Test
     void bindOnceSecondRenderEnterDoesNotReinit() {
         RecordingClient bridge = new RecordingClient();
-        LoontailHooks.install(null, bridge);
+        LoontailHooks.setSink(new HookDispatcher(null, bridge));
 
         Object firstScreen = newScreen(new ScreenLoader(), "loontail$Screen$B");
         LoontailHooks.onRenderEnter(firstScreen, new Object(), 0, 0);
@@ -70,7 +71,7 @@ class BridgeInitCaptureTest {
     @Test
     void clientTickCarriesNoLoaderAndDoesNotDriveInit() {
         RecordingClient bridge = new RecordingClient();
-        LoontailHooks.install(null, bridge);
+        LoontailHooks.setSink(new HookDispatcher(null, bridge));
 
         // onClientTick() is ()V — it carries no MC object/loader, so it can never be the init trigger
         // (a wave wiring init there would NPE / never bind). It must leave the bridge unbound.

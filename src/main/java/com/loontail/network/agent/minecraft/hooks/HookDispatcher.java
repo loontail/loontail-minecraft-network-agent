@@ -22,10 +22,14 @@ import com.loontail.network.agent.minecraft.ui.NetworkOverlay;
  * {@code bridgeInitDriven} flag are render-thread-confined: {@code onRenderEnter}/
  * {@code onRenderExit} only ever run on Minecraft's render thread, so they carry no
  * synchronization and are intentionally not {@code volatile}. The dispatcher reference itself is
- * published once at install via {@link LoontailHooks#install} (a single {@code volatile}), so the
- * render thread sees a fully-constructed instance.
+ * published once via {@link LoontailHooks#setSink} (a single {@code volatile}), so the render thread
+ * sees a fully-constructed instance.
+ *
+ * <p>This is the app-side {@link HookSink} implementation: it references the overlay, the
+ * {@link McClient} bridge and {@code core} controllers, so unlike the {@code java.base}-only
+ * {@link LoontailHooks}/{@link HookSink} bridge it never goes on the bootstrap classloader.
  */
-final class HookDispatcher {
+public final class HookDispatcher implements HookSink {
 
     private final NetworkOverlay overlay;
     private final McClient bridge;
@@ -47,12 +51,13 @@ final class HookDispatcher {
     // tryInit drive. tryInit is itself idempotent, so this is belt-and-braces, not the sole guard.
     private boolean bridgeInitDriven;
 
-    HookDispatcher(NetworkOverlay overlay, McClient bridge) {
+    public HookDispatcher(NetworkOverlay overlay, McClient bridge) {
         this.overlay = overlay;
         this.bridge = bridge;
     }
 
-    void onClientTick() {
+    @Override
+    public void onClientTick() {
         HookBridge bridge = HookBridge.get();
         if (bridge == null) {
             return;
@@ -64,7 +69,8 @@ final class HookDispatcher {
         }
     }
 
-    void onRenderEnter(Object screen, Object guiGraphics, int mouseX, int mouseY) {
+    @Override
+    public void onRenderEnter(Object screen, Object guiGraphics, int mouseX, int mouseY) {
         driveBridgeInit(screen);
         if (renderDepth == 0) {
             renderScreen = screen;
@@ -90,7 +96,8 @@ final class HookDispatcher {
         bridge.tryInit(screen.getClass().getClassLoader());
     }
 
-    void onRenderExit() {
+    @Override
+    public void onRenderExit() {
         renderDepth--;
         if (renderDepth > 0) {
             return;
@@ -110,7 +117,8 @@ final class HookDispatcher {
         }
     }
 
-    boolean onMouseClick(Object screen, double mouseX, double mouseY, int button) {
+    @Override
+    public boolean onMouseClick(Object screen, double mouseX, double mouseY, int button) {
         if (overlay == null) {
             return false;
         }
@@ -122,7 +130,8 @@ final class HookDispatcher {
         }
     }
 
-    boolean onMouseScroll(Object screen, double mouseX, double mouseY, double scrollX, double scrollY) {
+    @Override
+    public boolean onMouseScroll(Object screen, double mouseX, double mouseY, double scrollX, double scrollY) {
         if (overlay == null) {
             return false;
         }
@@ -134,7 +143,8 @@ final class HookDispatcher {
         }
     }
 
-    boolean onKeyPress(Object screen, int keyCode, int scanCode, int modifiers) {
+    @Override
+    public boolean onKeyPress(Object screen, int keyCode, int scanCode, int modifiers) {
         if (overlay == null) {
             return false;
         }
@@ -146,7 +156,8 @@ final class HookDispatcher {
         }
     }
 
-    boolean onCharTyped(Object screen, char codePoint, int modifiers) {
+    @Override
+    public boolean onCharTyped(Object screen, char codePoint, int modifiers) {
         if (overlay == null) {
             return false;
         }
@@ -158,7 +169,8 @@ final class HookDispatcher {
         }
     }
 
-    boolean onKeyPressEvent(Object screen, Object keyEvent) {
+    @Override
+    public boolean onKeyPressEvent(Object screen, Object keyEvent) {
         if (overlay == null) {
             return false;
         }
@@ -170,7 +182,8 @@ final class HookDispatcher {
         }
     }
 
-    boolean onMouseClickEvent(Object screen, Object mouseEvent) {
+    @Override
+    public boolean onMouseClickEvent(Object screen, Object mouseEvent) {
         if (overlay == null) {
             return false;
         }
@@ -182,7 +195,8 @@ final class HookDispatcher {
         }
     }
 
-    boolean onCharTypedEvent(Object screen, Object charEvent) {
+    @Override
+    public boolean onCharTypedEvent(Object screen, Object charEvent) {
         if (overlay == null) {
             return false;
         }

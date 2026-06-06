@@ -4,11 +4,11 @@ import com.loontail.network.agent.minecraft.version.loader.LoaderNaming;
 import com.loontail.network.core.model.Loader;
 
 import com.loontail.network.agent.minecraft.hooks.HookBridge;
+import com.loontail.network.agent.minecraft.hooks.HookDispatcher;
 import com.loontail.network.agent.minecraft.hooks.Hooks;
 import com.loontail.network.agent.minecraft.ui.NetworkOverlay;
 import com.loontail.network.agent.minecraft.hooks.LoontailHooks;
 import com.loontail.network.agent.minecraft.MappingProvider;
-import com.loontail.network.agent.minecraft.MappingTable;
 import com.loontail.network.agent.minecraft.MinecraftBridge;
 import com.loontail.network.agent.minecraft.hooks.ScreenTransformer;
 import com.loontail.network.agent.minecraft.version.McVersion;
@@ -143,6 +143,16 @@ public final class LoontailNetworkAgent {
             // The detected mod loader picks the runtime naming namespace: NeoForge runs Mojmap
             // (identity, no client.txt), vanilla uses the obfuscated client.txt table.
             Loader loader = LoaderDetector.detect();
+            // Fabric/Quilt overlay is gated off pending two unfinished pieces (see docs/refactor):
+            // (1) the hook bridge isn't reachable from the isolating Knot classloader yet, so the
+            // injected INVOKESTATIC crashes the game; (2) client.txt's official names don't match the
+            // intermediary mappings' official namespace, so the render hook can't resolve. The network
+            // features work under Fabric regardless; only the in-game overlay is disabled for now.
+            if (loader == Loader.FABRIC || loader == Loader.QUILT) {
+                AgentLog.AGENT.warn("In-game overlay not yet supported under " + loader.displayName()
+                        + " — disabling it (network features still work). See Phase 4 follow-ups.");
+                return disabled();
+            }
             MappingProvider.Loaded loaded =
                     MappingProvider.loadCached(gameDirPath, version, profile.mappedClasses(), loader);
             if (!loaded.usable()) {
@@ -158,8 +168,10 @@ public final class LoontailNetworkAgent {
             MinecraftBridge bridge = new MinecraftBridge(profile, mappings);
             NetworkOverlay overlay = new NetworkOverlay(bridge);
             // Bridge-init is owned by the hook dispatcher: it binds at the first render-enter using
-            // Minecraft's own loader, so the overlay no longer drives tryInit from the render frame.
-            LoontailHooks.install(overlay, bridge);
+            // Minecraft's own loader, so the overlay no longer drives tryInit from the render frame. The
+            // dispatcher (app-side, uses java.net.http via the controllers) is published into the
+            // bootstrap-visible LoontailHooks through the HookSink interface.
+            LoontailHooks.setSink(new HookDispatcher(overlay, bridge));
             AgentLog.AGENT.info("In-game UI enabled via " + profile.id()
                     + " (Minecraft Screen instrumentation registered)");
             return new Setup(overlay, bridge);

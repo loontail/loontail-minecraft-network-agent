@@ -53,7 +53,7 @@ class TransformerContractTest {
 
     @Test
     void transformedClassVerifiesAndRuns() throws Exception {
-        LoontailHooks.setOverlay(null);
+        LoontailHooks.setSink(null);
         byte[] original = synthesizeTargetClass();
         byte[] transformed = transformerFor(TARGET_INTERNAL)
                 .transform(null, TARGET_INTERNAL, null, null, original);

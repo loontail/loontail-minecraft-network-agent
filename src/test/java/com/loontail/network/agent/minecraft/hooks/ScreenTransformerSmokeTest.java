@@ -42,7 +42,7 @@ class ScreenTransformerSmokeTest {
 
     @Test
     void transformsHooksVerifiesAndFailsSafe() throws Exception {
-        LoontailHooks.setOverlay(null); // the guard must fall through with no overlay installed
+        LoontailHooks.setSink(null); // the guard must fall through with no sink installed
 
         byte[] original = synthesizeTargetClass();
         Map<String, List<ScreenTransformer.Hook>> targets = Map.of(TARGET_INTERNAL, List.of(

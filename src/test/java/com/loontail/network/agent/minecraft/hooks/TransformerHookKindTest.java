@@ -95,7 +95,7 @@ class TransformerHookKindTest {
     }
 
     private static void verifyCase(Case c) throws Exception {
-        LoontailHooks.setOverlay(null);
+        LoontailHooks.setSink(null);
         byte[] original = synthesizeTarget(c);
         byte[] transformed = new ScreenTransformer(Map.of(TARGET_INTERNAL,
                 List.of(new ScreenTransformer.Hook(c.method(), c.descriptor(), c.kind()))))

@@ -53,6 +53,7 @@ com/loontail/network/agent/minecraft/MinecraftBridge.class
 com/loontail/network/agent/minecraft/hooks/
 com/loontail/network/agent/minecraft/hooks/HookBridge.class
 com/loontail/network/agent/minecraft/hooks/HookDispatcher.class
+com/loontail/network/agent/minecraft/hooks/HookSink.class
 com/loontail/network/agent/minecraft/hooks/Hooks$1.class
 com/loontail/network/agent/minecraft/hooks/Hooks.class
 com/loontail/network/agent/minecraft/hooks/LoontailHooks.class
