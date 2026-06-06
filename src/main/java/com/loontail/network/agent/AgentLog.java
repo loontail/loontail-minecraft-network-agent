@@ -122,7 +122,6 @@ public final class AgentLog implements Log {
     private void write(PrintStream sink, String level, String message, Throwable error) {
         sink.println(PREFIX + LocalTime.now().format(TIME) + " " + level + " [" + category + "] " + message);
         if (error != null) {
-            // Full stack traces only in debug; otherwise a compact throwable chain.
             if (debug) {
                 error.printStackTrace(sink);
             } else {

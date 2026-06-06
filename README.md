@@ -86,7 +86,7 @@ window (hosting and joining still work, logged only).
 
 Player kick/op operated on the integrated server in the mod; in vanilla use the
 in-game `/op` and `/kick` commands. All network-side world settings (free join,
-friend-of-friend policy, stop hosting) work fully.
+friend-of-friend policy, allow commands) work fully.
 
 ## Code layout
 
