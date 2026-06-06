@@ -6,12 +6,6 @@ import com.loontail.network.agent.LangDuplicateKeyTest;
 import com.loontail.network.agent.LangParityTest;
 import com.loontail.network.agent.LaunchSessionParseTest;
 import com.loontail.network.agent.LaunchSessionSecurityTest;
-import com.loontail.network.agent.minecraft.MappingsLoadStatesTest;
-import com.loontail.network.agent.minecraft.MappingsParseTest;
-import com.loontail.network.agent.minecraft.MappingsResolutionTest;
-import com.loontail.network.agent.minecraft.MappingsTest;
-import com.loontail.network.agent.minecraft.hooks.HookTargetsTest;
-import com.loontail.network.agent.minecraft.hooks.ScreenTransformerSmokeTest;
 import com.loontail.network.agent.minecraft.ui.ThemeTest;
 import com.loontail.network.agent.minecraft.ui.UiTextTest;
 import com.loontail.network.agent.test.SkipException;
@@ -37,12 +31,6 @@ final class CustomSuiteBridge {
     @TestFactory
     Stream<DynamicTest> customSuite() {
         return Stream.of(
-                dynamicTest("Mappings", skippable(MappingsTest::run)),
-                dynamicTest("MappingsLoadStates", skippable(MappingsLoadStatesTest::run)),
-                dynamicTest("MappingsParse", skippable(MappingsParseTest::run)),
-                dynamicTest("MappingsResolution", skippable(MappingsResolutionTest::run)),
-                dynamicTest("HookTargets", skippable(HookTargetsTest::run)),
-                dynamicTest("ScreenTransformerSmoke", skippable(ScreenTransformerSmokeTest::run)),
                 dynamicTest("NetworkConfig", skippable(NetworkConfigTest::run)),
                 dynamicTest("NetworkStatusWire", skippable(NetworkStatusWireTest::run)),
                 dynamicTest("SignalingClient", skippable(SignalingClientTest::run)),

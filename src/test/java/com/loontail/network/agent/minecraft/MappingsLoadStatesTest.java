@@ -1,6 +1,9 @@
 package com.loontail.network.agent.minecraft;
 
-import com.loontail.network.agent.test.Assert;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -10,17 +13,20 @@ import java.util.Comparator;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import org.junit.jupiter.api.Test;
+
 /**
  * Drives every branch of {@link Mappings#load} with synthetic temp-dir fixtures
  * (fully offline — no network, never SKIP). Pins the G2 fix: "mappings unavailable"
  * (missing metadata / download / parse failure) must NOT be reported as a
  * deobfuscated identity runtime, and identity is chosen only for the >= 26.1 era.
  */
-public final class MappingsLoadStatesTest {
+class MappingsLoadStatesTest {
 
     private static final Set<String> KEEP = Set.of("net.minecraft.client.Foo");
 
-    public static void run() throws IOException {
+    @Test
+    void loadClassifiesEveryMappingState() throws IOException {
         Path root = Files.createTempDirectory("loontail-mappings-states");
         try {
             obfuscatedClientTxtIsUsable(root);
@@ -40,9 +46,9 @@ public final class MappingsLoadStatesTest {
         Path gameDir = gameDir(root, "obf-present");
         writeClientTxt(gameDir, "1.21.4", "net.minecraft.client.Foo -> a:\n");
         MappingProvider.Loaded loaded = MappingProvider.load(gameDir, "1.21.4", KEEP);
-        Assert.isTrue(loaded.source() instanceof MappingSource.Obfuscated, "present client.txt -> OBFUSCATED");
-        Assert.isTrue(loaded.usable(), "obfuscated source is usable");
-        Assert.equals("a", loaded.table().obfClass("net.minecraft.client.Foo"),
+        assertTrue(loaded.source() instanceof MappingSource.Obfuscated, "present client.txt -> OBFUSCATED");
+        assertTrue(loaded.usable(), "obfuscated source is usable");
+        assertEquals("a", loaded.table().obfClass("net.minecraft.client.Foo"),
                 "obfuscated table resolves the mapped class");
     }
 
@@ -51,10 +57,10 @@ public final class MappingsLoadStatesTest {
         Path gameDir = gameDir(root, "calendar-json");
         writeVersionJson(gameDir, "26.1", "{\"downloads\":{\"client\":{\"url\":\"x\"}}}");
         MappingProvider.Loaded loaded = MappingProvider.load(gameDir, "26.1", KEEP);
-        Assert.isTrue(loaded.source() instanceof MappingSource.IdentityRuntime,
+        assertTrue(loaded.source() instanceof MappingSource.IdentityRuntime,
                 "26.1 with no client_mappings -> IDENTITY_RUNTIME");
-        Assert.isTrue(loaded.usable(), "identity runtime is usable");
-        Assert.equals("net.minecraft.client.Foo",
+        assertTrue(loaded.usable(), "identity runtime is usable");
+        assertEquals("net.minecraft.client.Foo",
                 loaded.table().obfClass("net.minecraft.client.Foo"), "identity resolves to itself");
     }
 
@@ -63,9 +69,9 @@ public final class MappingsLoadStatesTest {
         Path gameDir = gameDir(root, "calendar-bare");
         Files.createDirectories(gameDir.resolve("versions").resolve("26.1.2"));
         MappingProvider.Loaded loaded = MappingProvider.load(gameDir, "26.1.2", KEEP);
-        Assert.isTrue(loaded.source() instanceof MappingSource.IdentityRuntime,
+        assertTrue(loaded.source() instanceof MappingSource.IdentityRuntime,
                 "26.1.2 without metadata -> IDENTITY_RUNTIME (version-gated)");
-        Assert.isTrue(loaded.usable(), "calendar identity is usable without metadata");
+        assertTrue(loaded.usable(), "calendar identity is usable without metadata");
     }
 
     /** (c) No <id>.json at all on an obfuscated version must NOT be identity (the G2 bug). */
@@ -73,12 +79,12 @@ public final class MappingsLoadStatesTest {
         Path gameDir = gameDir(root, "obf-bare");
         Files.createDirectories(gameDir.resolve("versions").resolve("1.21.4"));
         MappingProvider.Loaded loaded = MappingProvider.load(gameDir, "1.21.4", KEEP);
-        Assert.isFalse(loaded.source() instanceof MappingSource.IdentityRuntime,
+        assertFalse(loaded.source() instanceof MappingSource.IdentityRuntime,
                 "missing metadata on 1.21.4 must NOT be identity");
-        Assert.isTrue(loaded.source() instanceof MappingSource.MissingMetadata,
+        assertTrue(loaded.source() instanceof MappingSource.MissingMetadata,
                 "missing metadata on 1.21.4 -> MISSING_METADATA");
-        Assert.isFalse(loaded.usable(), "missing metadata is not usable (safe-mode)");
-        Assert.isNull(loaded.table(), "no table when metadata is missing");
+        assertFalse(loaded.usable(), "missing metadata is not usable (safe-mode)");
+        assertNull(loaded.table(), "no table when metadata is missing");
     }
 
     /** <id>.json present but no client_mappings on an obfuscated version is an error, not identity. */
@@ -86,9 +92,9 @@ public final class MappingsLoadStatesTest {
         Path gameDir = gameDir(root, "obf-json-nomap");
         writeVersionJson(gameDir, "1.21.4", "{\"downloads\":{\"client\":{\"url\":\"x\"}}}");
         MappingProvider.Loaded loaded = MappingProvider.load(gameDir, "1.21.4", KEEP);
-        Assert.isFalse(loaded.source() instanceof MappingSource.IdentityRuntime,
+        assertFalse(loaded.source() instanceof MappingSource.IdentityRuntime,
                 "no client_mappings on 1.21.4 must NOT be identity");
-        Assert.isFalse(loaded.usable(), "no client_mappings on 1.21.4 is not usable");
+        assertFalse(loaded.usable(), "no client_mappings on 1.21.4 is not usable");
     }
 
     /** (d) An unreadable (invalid UTF-8) client.txt is a parse failure, not identity. */
@@ -98,16 +104,16 @@ public final class MappingsLoadStatesTest {
         Files.createDirectories(versionDir);
         Files.write(versionDir.resolve("client.txt"), new byte[] {(byte) 0xC3, (byte) 0x28});
         MappingProvider.Loaded loaded = MappingProvider.load(gameDir, "1.21.4", KEEP);
-        Assert.isTrue(loaded.source() instanceof MappingSource.ParseFailed,
+        assertTrue(loaded.source() instanceof MappingSource.ParseFailed,
                 "corrupt client.txt -> PARSE_FAILED");
-        Assert.isFalse(loaded.usable(), "parse failure is not usable");
+        assertFalse(loaded.usable(), "parse failure is not usable");
     }
 
     private static void nullGameDirIsMissingMetadata() {
         MappingProvider.Loaded loaded = MappingProvider.load(null, "1.21.4", KEEP);
-        Assert.isTrue(loaded.source() instanceof MappingSource.MissingMetadata,
+        assertTrue(loaded.source() instanceof MappingSource.MissingMetadata,
                 "null gameDir -> MISSING_METADATA");
-        Assert.isFalse(loaded.usable(), "null gameDir is not usable");
+        assertFalse(loaded.usable(), "null gameDir is not usable");
     }
 
     // --- fixtures ---------------------------------------------------------

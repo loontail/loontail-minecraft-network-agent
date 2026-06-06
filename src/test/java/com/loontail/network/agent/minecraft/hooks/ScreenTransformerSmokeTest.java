@@ -1,13 +1,18 @@
 package com.loontail.network.agent.minecraft.hooks;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.loontail.network.agent.minecraft.version.HookKind;
-import com.loontail.network.agent.test.Assert;
 
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -28,14 +33,15 @@ import org.objectweb.asm.Opcodes;
  *       (untouched / fail-safe), never throwing into class loading.</li>
  * </ul>
  */
-public final class ScreenTransformerSmokeTest {
+class ScreenTransformerSmokeTest {
 
     private static final String HOOKS = "com/loontail/network/agent/minecraft/hooks/LoontailHooks";
     private static final String HOOKS_BINARY = "com.loontail.network.agent.minecraft.hooks.LoontailHooks";
     private static final String TARGET_INTERNAL = "com/loontail/synthetic/HookTarget";
     private static final String TARGET_BINARY = "com.loontail.synthetic.HookTarget";
 
-    public static void run() throws Exception {
+    @Test
+    void transformsHooksVerifiesAndFailsSafe() throws Exception {
         LoontailHooks.setOverlay(null); // the guard must fall through with no overlay installed
 
         byte[] original = synthesizeTargetClass();
@@ -46,13 +52,13 @@ public final class ScreenTransformerSmokeTest {
         ScreenTransformer transformer = new ScreenTransformer(targets);
 
         byte[] transformed = transformer.transform(null, TARGET_INTERNAL, null, null, original);
-        Assert.notNull(transformed, "the target class is transformed");
+        assertNotNull(transformed, "the target class is transformed");
 
         Set<String> injected = injectedHookCalls(transformed);
-        Assert.isTrue(injected.contains("onClientTick"), "CLIENT_TICK injects onClientTick");
-        Assert.isTrue(injected.contains("onRenderEnter"), "RENDER_OVERLAY injects onRenderEnter");
-        Assert.isTrue(injected.contains("onRenderExit"), "RENDER_OVERLAY injects onRenderExit");
-        Assert.isTrue(injected.contains("onMouseClick"), "MOUSE_CLICK injects onMouseClick");
+        assertTrue(injected.contains("onClientTick"), "CLIENT_TICK injects onClientTick");
+        assertTrue(injected.contains("onRenderEnter"), "RENDER_OVERLAY injects onRenderEnter");
+        assertTrue(injected.contains("onRenderExit"), "RENDER_OVERLAY injects onRenderExit");
+        assertTrue(injected.contains("onMouseClick"), "MOUSE_CLICK injects onMouseClick");
 
         verifiesAndRuns(transformed);
         consumeGuardShortCircuitsWhenHookConsumes(transformed);
@@ -72,7 +78,7 @@ public final class ScreenTransformerSmokeTest {
         generated.getMethod("render", Object.class, int.class, int.class).invoke(instance, null, 0, 0);
         Object clicked = generated.getMethod("mouseClicked", double.class, double.class, int.class)
                 .invoke(instance, 0.0, 0.0, 0);
-        Assert.equals(Boolean.FALSE, clicked,
+        assertEquals(Boolean.FALSE, clicked,
                 "the consume guard falls through to the original body when no overlay is set");
     }
 
@@ -90,15 +96,15 @@ public final class ScreenTransformerSmokeTest {
         Object instance = generated.getDeclaredConstructor().newInstance();
         Object clicked = generated.getMethod("mouseClicked", double.class, double.class, int.class)
                 .invoke(instance, 0.0, 0.0, 0);
-        Assert.equals(Boolean.TRUE, clicked,
+        assertEquals(Boolean.TRUE, clicked,
                 "a consuming hook makes the guard return true, skipping the original body");
     }
 
     private static void leavesNonTargetsAndCorruptBuffersAlone(ScreenTransformer transformer,
                                                                byte[] original) {
-        Assert.isNull(transformer.transform(null, "some/other/Class", null, null, original),
+        assertNull(transformer.transform(null, "some/other/Class", null, null, original),
                 "a non-target class is left untouched (null)");
-        Assert.isNull(transformer.transform(null, TARGET_INTERNAL, null, null, new byte[] {1, 2, 3}),
+        assertNull(transformer.transform(null, TARGET_INTERNAL, null, null, new byte[] {1, 2, 3}),
                 "a corrupt buffer for a target fails safe (null), never throws");
     }
 

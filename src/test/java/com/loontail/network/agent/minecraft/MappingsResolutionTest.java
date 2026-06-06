@@ -4,10 +4,11 @@ import com.loontail.network.agent.minecraft.version.HookKind;
 import com.loontail.network.agent.minecraft.version.HookSpec;
 import com.loontail.network.agent.minecraft.version.MemberBinding;
 import com.loontail.network.agent.minecraft.version.MemberKind;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
 import com.loontail.network.agent.minecraft.version.ModernProfile;
 import com.loontail.network.agent.minecraft.version.VersionProfile;
-import com.loontail.network.agent.test.Assert;
-import com.loontail.network.agent.test.SkipException;
 import com.loontail.network.agent.test.TestEnv;
 
 import java.nio.file.Path;
@@ -15,6 +16,10 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 
 /**
  * The Layer-1 offline check: every {@link MemberBinding} the modern profile declares
@@ -26,19 +31,21 @@ import java.util.Map;
  * and {@code com.mojang.blaze3d.*}. Library types ({@code com.mojang.authlib}, JDK) are
  * loaded by their real name at runtime, so they are not expected in the mappings.
  */
-public final class MappingsResolutionTest {
+@Tag("contract")
+class MappingsResolutionTest {
 
-    public static void run() {
+    @Test
+    void everyBindingResolvesAgainstTheBaselineMappings() {
         Path gameDir = TestEnv.gameDir();
         if (gameDir == null) {
-            throw new SkipException("no " + TestEnv.BASELINE
+            Assumptions.abort("no " + TestEnv.BASELINE
                     + " client.txt found (set -Dloontail.gameDir or install the version)");
         }
         VersionProfile profile = new ModernProfile();
         MappingProvider.Loaded loaded =
                 MappingProvider.load(gameDir, TestEnv.BASELINE, profile.mappedClasses());
         if (!loaded.usable()) {
-            throw new SkipException("mappings unavailable for " + TestEnv.BASELINE);
+            Assumptions.abort("mappings unavailable for " + TestEnv.BASELINE);
         }
         MappingTable mappings = loaded.table();
 
@@ -51,7 +58,7 @@ public final class MappingsResolutionTest {
         }
 
         if (!failures.isEmpty()) {
-            Assert.fail("Unresolved bindings on " + TestEnv.BASELINE + " (" + failures.size() + "):\n  "
+            fail("Unresolved bindings on " + TestEnv.BASELINE + " (" + failures.size() + "):\n  "
                     + String.join("\n  ", failures));
         }
 
@@ -69,7 +76,7 @@ public final class MappingsResolutionTest {
             resolvedKind.merge(hook.kind(), ok, (a, b) -> a || b);
         }
         for (HookKind kind : HookKind.values()) {
-            Assert.isTrue(Boolean.TRUE.equals(resolvedKind.get(kind)),
+            assertTrue(Boolean.TRUE.equals(resolvedKind.get(kind)),
                     "at least one hook candidate resolves for " + kind + " on " + TestEnv.BASELINE);
         }
     }
