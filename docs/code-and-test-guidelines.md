@@ -91,10 +91,10 @@ and how to add a test.
 
 ## Build and Verification Lanes
 
-- Tests (canonical): `gradlew --offline test` (`run-tests.ps1` is an offline fallback).
-- Agent jar (canonical): `gradlew shadowJar` (`build-agent.ps1` is a demoted offline fallback that does
-  not relocate and must not be the shipped artifact).
-- Version compatibility: `powershell -ExecutionPolicy Bypass -File .\verify-versions.ps1`.
+- Tests (canonical): `npm run test:gradle` (forwards to `gradlew --offline test`).
+- Agent jar (canonical): `npm run build:gradle` (`gradlew shadowJar`); `npm run build:agent` is a demoted
+  offline fallback that does not relocate and must not be the shipped artifact.
+- Version compatibility: `npm run verify:versions` (and `npm run verify:nextgen` for the 26.x jar check).
 - CI: PR-gated GitHub Actions — `gradlew build test` on Windows + Ubuntu, the jar-purity/parity gate,
   and the TypeScript scripts lane (`biome check ./scripts`, `tsc --noEmit`, `node:test`).
 

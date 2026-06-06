@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Guards the committed support matrix ({@code config/minecraft-versions.json}, emitted by
- * {@code verify-versions.ps1}). Asserts it is well-formed and internally consistent: every
+ * {@code npm run verify:versions}). Asserts it is well-formed and internally consistent: every
  * entry records its profile, mapping kind, CORE group and all hook kinds; {@code coreOk}
  * agrees with the recorded CORE status; and the baseline is present and CORE-OK. SKIPs when
  * the matrix has not been generated (a fresh checkout), so the offline suite never fails on
@@ -29,7 +29,7 @@ class VersionMatrixTest {
     void supportMatrixIsWellFormedAndConsistent() throws Exception {
         Path matrix = locate();
         if (matrix == null) {
-            Assumptions.abort("config/minecraft-versions.json not found (run verify-versions.ps1)");
+            Assumptions.abort("config/minecraft-versions.json not found (run npm run verify:versions)");
         }
 
         JsonObject root = new Gson().fromJson(Files.readString(matrix, StandardCharsets.UTF_8),

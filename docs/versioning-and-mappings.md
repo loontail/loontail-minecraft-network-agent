@@ -47,7 +47,7 @@ so the obfuscated outputs both consumers depend on are byte-stable.
 existing profile's `supports()` window and add the matrix row — no profile hand-edits. If a few
 signatures drifted, add a narrow window (or a fragment variant for the drifted `FeatureGroup`), change
 only the drifted `MemberBinding`s/`HookSpec`s, and narrow the ranges. The cross-version check is
-`verify-versions.ps1` → `VersionVerify`, which resolves the profile's bindings/hooks against each
+`npm run verify:versions` → `VersionVerify`, which resolves the profile's bindings/hooks against each
 release's real `client.txt` **without launching the game** and prints a per-`FeatureGroup` OK/DEGRADED
 report.
 
@@ -193,7 +193,7 @@ disabling the panel.
 1. Fetch `version_manifest_v2.json`, find X, resolve `client_mappings.url` (or detect identity when
    absent **and** `X ≥ 26.1`).
 2. Download + cache `client.txt`; the provider verifies `sha1`+`size`.
-3. Run `verify-versions.ps1`; regenerate `config/minecraft-versions.json` (and the derived slice).
+3. Run `npm run verify:versions`; regenerate `config/minecraft-versions.json` (and the derived slice).
 4. Read the verdict:
    - **CORE + hooks resolve cleanly** → the only change is the matrix row + widening the existing
      `supports()` window. No profile hand-edits.

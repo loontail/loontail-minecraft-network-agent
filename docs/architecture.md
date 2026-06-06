@@ -111,7 +111,7 @@ untouched. See [`versioning-and-mappings.md`](./versioning-and-mappings.md).
 ## Build, test, CI
 
 - **Build:** the Gradle Shadow plugin produces the single, relocated, reproducible agent jar
-  (`gradlew shadowJar`); `build-agent.ps1` is a demoted offline fallback. A committed entry-list golden
+  (`npm run build:gradle`); `npm run build:agent` is a demoted offline fallback. A committed entry-list golden
   + CI parity gate keep the two builders in lockstep.
 - **Test:** JUnit 5 (Jupiter) on a Gradle `test` source set, `useJUnitPlatform()`, test/build scope
   only — enforced out of the jar by `JarPurityGate`/`ManifestPurityTest`. A `MinTestCountGate`

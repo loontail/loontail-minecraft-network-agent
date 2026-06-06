@@ -13,13 +13,13 @@ relocated). `JarPurityGate` and `ManifestPurityTest` red the build if a test dep
 jar.
 
 ```
-.\gradlew.bat --offline test   # Windows
-./gradlew --offline test       # Linux / macOS
+npm run test:gradle
 ```
 
 `test` depends on `shadowJar`, so the purity/parity gates run against the freshly built jar.
-`run-tests.ps1` is an offline fallback that runs the same suite; `verify-versions.ps1` produces the
-out-of-band cross-version capability report (`VersionVerify`) and is not part of the PR gate.
+`npm run test:gradle` forwards to the committed Gradle wrapper offline; `npm run verify:versions`
+produces the out-of-band cross-version capability report (`VersionVerify`) and is not part of the
+PR gate.
 
 A `MinTestCountGate` (an `afterSuite` listener in `build.gradle`) fails the build if the number of
 executed tests drops below a floor — turning a silent discovery/classpath regression that runs ~no

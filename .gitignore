@@ -18,6 +18,6 @@ node_modules/
 tests/base/
 tests/clients/
 
-# Cached Mojang mappings + client jars (verify-versions.ps1 / verify-nextgen-jar.ps1).
+# Cached Mojang mappings + client jars (npm run verify:versions / verify:nextgen).
 # Never committed: Mojang's licence forbids redistributing the complete, unmodified client.txt.
 .mappings/

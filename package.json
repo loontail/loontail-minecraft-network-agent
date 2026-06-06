@@ -9,12 +9,16 @@
   },
   "scripts": {
     "launch": "tsx scripts/launch.ts",
-    "build:agent": "powershell -ExecutionPolicy Bypass -File build-agent.ps1",
+    "build:agent": "tsx scripts/build-agent.ts",
+    "build:gradle": "tsx scripts/gradle.ts shadowJar",
     "clean": "tsx scripts/clean.ts",
     "typecheck": "tsc --noEmit",
     "lint": "biome check ./scripts",
     "format": "biome format --write ./scripts",
-    "test": "node --import tsx/esm --test scripts/lib/args.test.ts scripts/lib/agent.test.ts scripts/lib/smoke.test.ts"
+    "test": "node --import tsx/esm --test scripts/lib/args.test.ts scripts/lib/agent.test.ts scripts/lib/smoke.test.ts scripts/lib/mojang.test.ts",
+    "test:gradle": "tsx scripts/gradle.ts --offline --console=plain test",
+    "verify:versions": "tsx scripts/verify-versions.ts",
+    "verify:nextgen": "tsx scripts/verify-nextgen-jar.ts"
   },
   "dependencies": {
     "@loontail/minecraft-kit": "0.8.14"
