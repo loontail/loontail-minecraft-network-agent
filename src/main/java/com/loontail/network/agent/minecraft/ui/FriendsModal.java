@@ -1,8 +1,11 @@
 package com.loontail.network.agent.minecraft.ui;
 
 import com.loontail.network.agent.AgentRuntime;
+import com.loontail.network.agent.CompatText;
 import com.loontail.network.agent.Lang;
+import com.loontail.network.agent.LocalIdentity;
 import com.loontail.network.core.api.Dtos;
+import com.loontail.network.core.compat.Compatibility;
 import com.loontail.network.core.model.NetworkStatus;
 
 import java.util.ArrayList;
@@ -85,17 +88,38 @@ final class FriendsModal implements OverlayModal {
         } else if (inTheirWorld) {
             row.second(Lang.t("loontail.network.status.connected"), Theme.ONLINE, true);
         } else {
-            row.second(Lang.t(status.translationKey()), Theme.statusColor(status), true);
             UUID inviteWorld = view.inviteWorld();
-            if (status == NetworkStatus.JOINABLE && worldId != null) {
-                row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.join"), true, true,
-                        () -> directJoin(view, worldId, friend.username())));
-            } else if (status == NetworkStatus.IN_WORLD && worldId != null) {
-                row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.ask"), false,
-                        !data.pendingJoinWorlds.contains(worldId), () -> askJoin(view, worldId)));
-            } else if (status == NetworkStatus.ONLINE && inviteWorld != null) {
-                row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.invite"), false,
-                        !isInvited(data, friendId), () -> sendInvite(view, inviteWorld, friendId)));
+            boolean wouldJoin = worldId != null
+                    && (status == NetworkStatus.JOINABLE || status == NetworkStatus.IN_WORLD);
+            boolean wouldInvite = status == NetworkStatus.ONLINE && inviteWorld != null;
+            Compatibility.Verdict verdict = (wouldJoin || wouldInvite)
+                    ? compatibility(view, friend) : Compatibility.Verdict.OK;
+            // The status line spells out what the friend is on — "Fabric 1.21.5", "Vanilla 1.21.4",
+            // "Unknown loader …" — falling back to the plain status when they reported no setup. A
+            // mismatch dims the line and blocks the Join/Ask/Invite action.
+            String setup = CompatText.setupLabel(friend.minecraftVersion(), friend.loaderValue());
+            // When we show the friend's version/loader, the dot just means "online" (green) — or grey
+            // when offline; the in-world/joinable hue is reserved for the literal status word, used
+            // only as the fallback when the friend reported no setup. Incompatibility is conveyed
+            // solely by the absence of a join/invite action, never by the colour.
+            if (setup != null) {
+                row.second(setup, status == NetworkStatus.OFFLINE ? Theme.OFFLINE : Theme.ONLINE, true);
+            } else {
+                row.second(Lang.t(status.translationKey()), Theme.statusColor(status), true);
+            }
+            // An incompatible friend carries no join/invite action (only the remove ✕ below);
+            // compatible friends keep Join/Ask/Invite.
+            if (verdict.compatible()) {
+                if (status == NetworkStatus.JOINABLE && worldId != null) {
+                    row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.join"), true, true,
+                            () -> directJoin(view, worldId, friend.username())));
+                } else if (status == NetworkStatus.IN_WORLD && worldId != null) {
+                    row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.ask"), false,
+                            !data.pendingJoinWorlds.contains(worldId), () -> askJoin(view, worldId)));
+                } else if (status == NetworkStatus.ONLINE && inviteWorld != null) {
+                    row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.invite"), false,
+                            !isInvited(data, friendId), () -> sendInvite(view, inviteWorld, friendId)));
+                }
             }
         }
         row.actions.add(new RowList.Action("✕", false, true, true,
@@ -159,6 +183,18 @@ final class FriendsModal implements OverlayModal {
     }
 
     private static void sendInvite(ModalView view, UUID worldId, UUID friendId) {
+        // The disabled button is only an affordance; the send must fail safe too, so a stale/raced
+        // click can't dispatch an invite to a friend we know is incompatible (no server backstop here).
+        Dtos.FriendPresenceDto friend = findFriend(view.data(), friendId);
+        if (friend != null) {
+            Compatibility.Verdict verdict = compatibility(view, friend);
+            if (!verdict.compatible()) {
+                view.actions().info(Lang.t("loontail.network.toast.incompatible"),
+                        CompatText.toastBody(verdict.reason(), friend.minecraftVersion(),
+                                friend.loaderValue()));
+                return;
+            }
+        }
         AgentRuntime network = view.network();
         view.data().pendingInviteIds.add(friendId);
         network.api().createInvite(worldId, friendId).whenComplete((result, error) -> {
@@ -186,6 +222,20 @@ final class FriendsModal implements OverlayModal {
     }
 
     // --- Queries -----------------------------------------------------------
+
+    /**
+     * Whether the local player can join/invite this friend. Returns compatible when the local
+     * identity isn't resolved yet (pre-bootstrap) so the UI never blocks on missing self-data;
+     * the authoritative gate at connect time still enforces it.
+     */
+    private static Compatibility.Verdict compatibility(ModalView view, Dtos.FriendPresenceDto friend) {
+        LocalIdentity me = view.localIdentity();
+        if (me == null) {
+            return Compatibility.Verdict.OK;
+        }
+        return Compatibility.check(me.minecraftVersion(), me.loader(),
+                friend.minecraftVersion(), friend.loaderValue());
+    }
 
     private static boolean isInvited(NetworkData data, UUID friendId) {
         if (data.pendingInviteIds.contains(friendId)) {

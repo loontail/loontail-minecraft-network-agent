@@ -198,7 +198,7 @@ final class SecuritySourceScanTest {
         AgentSettings dev = AgentSettings.from(key -> null, AgentArgs.parse("devMode=true"));
         return new AgentRuntime(dev, f.runtime.httpClient(), f.runtime.scheduler(),
                 f.runtime.session(), f.runtime.api(), f.runtime.presence(), f.runtime.relay(),
-                f.runtime.join());
+                f.runtime.join(), f.runtime.localIdentity());
     }
 
     /** Drive the host advertise tick on an open-to-LAN world so the online-mode is applied once. */

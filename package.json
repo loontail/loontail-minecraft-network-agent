@@ -16,7 +16,7 @@
     "lint": "biome check ./scripts",
     "lint:fix": "biome check --write ./scripts",
     "format": "biome format --write ./scripts",
-    "test": "node --import tsx/esm --test scripts/lib/args.test.ts scripts/lib/agent.test.ts scripts/lib/smoke.test.ts scripts/lib/mojang.test.ts",
+    "test": "node --import tsx/esm --test scripts/lib/args.test.ts scripts/lib/agent.test.ts scripts/lib/smoke.test.ts scripts/lib/mojang.test.ts scripts/lib/identities.test.ts scripts/lib/instance.test.ts",
     "test:gradle": "tsx scripts/gradle.ts --offline --console=plain test",
     "verify:versions": "tsx scripts/verify-versions.ts",
     "verify:nextgen": "tsx scripts/verify-nextgen-jar.ts",

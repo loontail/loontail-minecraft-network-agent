@@ -281,7 +281,7 @@ public final class NetworkOverlay implements NetworkUi, ModalActions {
         return new ModalView(network, data, selfName(), authenticated(network), hosting,
                 network != null && network.presence().isJoinable(), friendOfFriendOn(network),
                 world.cheatsAllowed(), searchFocused, inviteWorld(network), joinedWorldSessionId(),
-                playerNames, players, this);
+                playerNames, players, network != null ? network.localIdentity() : null, this);
     }
 
     private static boolean authenticated(AgentRuntime network) {

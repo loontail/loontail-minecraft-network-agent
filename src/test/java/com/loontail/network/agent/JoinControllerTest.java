@@ -35,6 +35,31 @@ final class JoinControllerTest {
     }
 
     @Test
+    void anIncompatibleHostTicketIsRefusedBeforeOpeningTheTunnel() {
+        JoinControllerFixture f = new JoinControllerFixture();
+        // The fixture's local identity is 1.21.4/vanilla; this host is on a different version.
+        f.controller.requestConnect(JoinControllerFixture.ticket(
+                UUID.randomUUID(), "friends", "1.21.5", "vanilla"), "Bob");
+
+        assertNull(f.controller.joinedWorldSessionId(), "an incompatible host establishes no join");
+        assertEquals(0, f.ui.joinReadyCalls, "no join-ready for an incompatible host");
+        assertEquals(1, f.ui.toastCalls, "the refusal is surfaced as a toast");
+        assertNull(f.join.lastTicket, "connectWithTicket is never called for an incompatible host");
+    }
+
+    @Test
+    void aHostWithAnUnknownLoaderIsRefused() {
+        JoinControllerFixture f = new JoinControllerFixture();
+        // Same version, but the host reported no loader (null) → cannot verify → refused.
+        f.controller.requestConnect(JoinControllerFixture.ticket(
+                UUID.randomUUID(), "friends", JoinControllerFixture.LOCAL_VERSION, null), "Bob");
+
+        assertNull(f.controller.joinedWorldSessionId(), "an unknown host loader is refused");
+        assertEquals(0, f.ui.joinReadyCalls, "no join-ready for an unknown host loader");
+        assertNull(f.join.lastTicket, "connectWithTicket is never called");
+    }
+
+    @Test
     void aNullTicketIsIgnored() {
         JoinControllerFixture f = new JoinControllerFixture();
         f.controller.requestConnect(null, "Bob");

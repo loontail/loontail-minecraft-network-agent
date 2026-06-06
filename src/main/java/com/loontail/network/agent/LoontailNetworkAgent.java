@@ -176,7 +176,10 @@ public final class LoontailNetworkAgent {
         try {
             NetworkConfig config = settings.networkConfig();
             AgentLog.AGENT.info("Service URL: " + config.httpBaseUrl());
-            AgentRuntime runtime = buildRuntime(settings);
+            LocalIdentity identity = LocalIdentity.detect(context.minecraftVersion());
+            AgentLog.AGENT.info("Local identity: Minecraft " + context.minecraftVersion()
+                    + " on " + identity.loader().displayName());
+            AgentRuntime runtime = buildRuntime(settings, identity);
             ExecutorService background = backgroundExecutor();
             Clock clock = Clock.systemUTC();
 
@@ -232,7 +235,8 @@ public final class LoontailNetworkAgent {
         }
         ui.onConnecting();
         String version = launch.minecraftVersion() != null ? launch.minecraftVersion() : "unknown";
-        runtime.bootstrap(launch.session(), version, "agent").whenComplete((response, error) -> {
+        String loader = runtime.localIdentity().loader().wireValue();
+        runtime.bootstrap(launch.session(), version, loader).whenComplete((response, error) -> {
             bootstrapInProgress.set(false);
             if (error != null || response == null) {
                 AgentLog.SESSION.warn("Bootstrap failed; will retry", error);
@@ -269,7 +273,7 @@ public final class LoontailNetworkAgent {
                 () -> Lifecycle.shutdownGracefully(background));
     }
 
-    private static AgentRuntime buildRuntime(AgentSettings settings) {
+    private static AgentRuntime buildRuntime(AgentSettings settings, LocalIdentity identity) {
         NetworkConfig config = settings.networkConfig();
         // The single shared HTTP client (one NIO selector + executor) and the single shared
         // scheduler are owned here at the composition root and injected into every service that
@@ -288,7 +292,8 @@ public final class LoontailNetworkAgent {
         RelayManager relay = new RelayManager(
                 config.wsBaseUrl(), session::token, presence::lanPort, AgentLog.RELAY, httpClient);
         JoinService join = new JoinService(api, relay);
-        return new AgentRuntime(settings, httpClient, scheduler, session, api, presence, relay, join);
+        return new AgentRuntime(settings, httpClient, scheduler, session, api, presence, relay, join,
+                identity);
     }
 
     private static ExecutorService backgroundExecutor() {

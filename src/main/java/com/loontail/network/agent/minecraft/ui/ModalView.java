@@ -1,6 +1,7 @@
 package com.loontail.network.agent.minecraft.ui;
 
 import com.loontail.network.agent.AgentRuntime;
+import com.loontail.network.agent.LocalIdentity;
 
 import java.util.List;
 import java.util.Set;
@@ -33,5 +34,6 @@ record ModalView(
         UUID joinedWorldSessionId,
         Set<String> worldPlayerNames,
         List<String[]> worldPlayers,
+        LocalIdentity localIdentity,
         ModalActions actions) {
 }

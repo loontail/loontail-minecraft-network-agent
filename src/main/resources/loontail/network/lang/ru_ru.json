@@ -77,6 +77,13 @@
     "loontail.network.toast.lan_failed.body": "Размещение этого мира в сети недоступно",
     "loontail.network.toast.error": "Сетевая ошибка",
     "loontail.network.toast.connected": "Loontail Network подключён",
+    "loontail.network.toast.incompatible": "Не удалось подключиться",
+
+    "loontail.network.compat.version": "Другая версия",
+    "loontail.network.compat.loader": "Другой загрузчик",
+    "loontail.network.compat.unknown": "Неизвестный загрузчик",
+    "loontail.network.compat.body": "Ваш друг использует %s",
+    "loontail.network.compat.unknown.body": "Не удалось определить версию или загрузчик друга",
 
     "loontail.network.error.unavailable": "Сервис Loontail Network недоступен"
 }

@@ -18,8 +18,12 @@ vanilla, so this tests the agent alone, in its primary target.
 
 ## Usage
 
+A **client** is a name with an optional per-client version and loader —
+`Name`, `Name@1.21.5`, `Name:fabric`, `Name@1.21.5:fabric` — so a single run can mix versions
+and loaders. Loaders: `vanilla`, `fabric`, `forge` (the subset minecraft-kit installs).
+
 ```bash
-# Two clients (LoontailHost, LoontailGuest) on the default version:
+# Two clients (LoontailHost, LoontailGuest) on the default version (vanilla):
 npm run launch
 
 # Named clients (each gets a distinct, stable offline UUID):
@@ -28,10 +32,16 @@ npm run launch -- Alice Bob Charlie
 # N auto-named clients on a specific version (host + guests):
 npm run launch -- --version 1.21.9 --clients 3
 
-# Any version — installed on demand into a managed base, then shared via junctions:
-npm run launch -- --version 26.1 --clients 2
+# Both clients on Fabric (default version):
+npm run launch -- --loader fabric Alice Bob
 
-# Reuse an existing install instead of the managed base:
+# Exercise the compatibility gate — different loaders, same version:
+npm run launch -- Host@1.21.4:fabric Guest@1.21.4:vanilla
+
+# Exercise the gate — different versions:
+npm run launch -- Host@1.21.4 Guest@1.21.5
+
+# Reuse an existing install for every client (per-client version/loader ignored):
 npm run launch -- --base "..\\.minecraft\\fabric-1.21.4-0.19.2-host"
 
 # Print the composed java command without launching:
@@ -43,11 +53,12 @@ npm run launch -- --service https://network.example.com --mem 3072 --timeout 60
 
 | Flag | Default | Meaning |
 |---|---|---|
-| (positional) | `LoontailHost LoontailGuest` | client usernames |
+| (positional) | `LoontailHost LoontailGuest` | client specs: `Name[@version][:loader]` |
 | `--clients N` | — | launch N auto-named clients (host + N-1 guests) instead |
-| `--version V` | `1.21.4` | Minecraft version (`--mc` is an alias) |
+| `--version V` | `1.21.4` | default Minecraft version (`--mc` is an alias) |
+| `--loader L` | `vanilla` | default loader: `vanilla` \| `fabric` \| `forge` |
 | `--service URL` | `http://localhost:8080` | network service base URL |
-| `--base DIR` | managed `tests/base/<version>` | existing install to source the shared dirs/runtime from |
+| `--base DIR` | managed `tests/base/<version>-<loader>` | existing install used for every client (per-client version/loader ignored) |
 | `--mem MB` | `2048` | max heap per client |
 | `--lang CODE` | system locale | agent UI/notification language (`en`, `ru`) |
 | `--timeout SEC` | `0` (off) | auto-abort all clients after N seconds |
@@ -58,15 +69,31 @@ highlighted per client.
 
 Run `npm run clean` to remove the generated `tests/base` and `tests/clients`.
 
+## Testing the compatibility gate
+
+The agent blocks joining/inviting a friend's world unless both players share the same Minecraft
+version **and** the same mod loader (an unknown loader is shown as "Unknown loader"). Launch two
+clients that differ in exactly one axis to see it:
+
+- `Host@1.21.4:fabric Guest@1.21.4:vanilla` → the vanilla guest sees the Fabric host as
+  "Different mod loader" and the Join/Invite action is disabled; the authoritative gate also
+  refuses at connect (logged `Refusing join: incompatible (LOADER_MISMATCH)`).
+- `Host@1.21.4 Guest@1.21.5` → "Different version" (`VERSION_MISMATCH`).
+
+The agent detects its own loader at runtime, so Fabric/Forge clients report their real loader. Note
+the in-game overlay itself only renders under vanilla (it binds Mojang-mapped GUI classes); under
+Fabric/Forge the agent drops to logging-only safe-mode, but the network features and the gate still
+run — so verify the modded side from its `[LoontailNetwork]` logs and the vanilla side from the UI.
+
 ## How isolation works
 
-Each client gets its own game directory under `tests/clients/<version>/<username>/`
+Each client gets its own game directory under `tests/clients/<version>-<loader>/<username>/`
 (`saves`, `options.txt`, `logs`, …) so several clients run side by side without clashing.
 The heavy, read-only install dirs (`assets`, `libraries`, `versions`) are shared from a
-single base instance via Windows **directory junctions** (no admin, no multi-GB copies),
-and the JDK runtime is shared via `runtime.installRoot`. A managed base is installed once
-per version into `tests/base/<version>/`; pass `--base` to reuse an existing install. All
-generated dirs are git-ignored.
+per-(version, loader) base instance via Windows **directory junctions** (no admin, no multi-GB
+copies), and the JDK runtime is shared via `runtime.installRoot`. A managed base is installed once
+into `tests/base/<version>-<loader>/`; pass `--base` to reuse an existing install for every client.
+All generated dirs are git-ignored.
 
 ## What a successful run looks like
 

@@ -4,6 +4,7 @@ import com.loontail.network.agent.minecraft.McClient;
 import com.loontail.network.agent.minecraft.ui.NetworkUi;
 import com.loontail.network.agent.minecraft.version.Capability;
 import com.loontail.network.core.api.Dtos;
+import com.loontail.network.core.model.Loader;
 import com.loontail.network.core.api.NetworkApiClient;
 import com.loontail.network.core.join.JoinService;
 import com.loontail.network.core.presence.PresenceService;
@@ -56,14 +57,25 @@ final class JoinControllerFixture {
                 session::token, httpClient);
         this.presence = new FakePresence(api, session, scheduler);
         this.join = new FakeJoin(api, relay);
+        LocalIdentity identity = new LocalIdentity(LOCAL_VERSION, Loader.VANILLA);
         this.runtime = new AgentRuntime(settings, httpClient, scheduler, session, api, presence,
-                relay, join);
+                relay, join, identity);
         this.controller = new JoinController(bridge, runtime, ui, clock, background);
     }
 
+    /** The fixture's local Minecraft version; tickets default to a matching host so the gate passes. */
+    static final String LOCAL_VERSION = "1.21.4";
+
+    /** A ticket whose host matches the fixture's local version/loader (compatibility gate passes). */
     static Dtos.JoinTicketDto ticket(UUID worldSessionId, String invitePolicy) {
+        return ticket(worldSessionId, invitePolicy, LOCAL_VERSION, Loader.VANILLA.wireValue());
+    }
+
+    /** A ticket with an explicit host version/loader, to drive the compatibility gate. */
+    static Dtos.JoinTicketDto ticket(UUID worldSessionId, String invitePolicy,
+                                     String hostVersion, String hostLoader) {
         return new Dtos.JoinTicketDto("tkt", UUID.randomUUID(), worldSessionId,
-                UUID.randomUUID(), "2099-01-01T00:00:00Z", invitePolicy);
+                UUID.randomUUID(), "2099-01-01T00:00:00Z", invitePolicy, hostVersion, hostLoader);
     }
 
     /**

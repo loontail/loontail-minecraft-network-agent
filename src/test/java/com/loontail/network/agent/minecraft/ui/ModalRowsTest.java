@@ -1,7 +1,10 @@
 package com.loontail.network.agent.minecraft.ui;
 
 import com.loontail.network.agent.Lang;
+import com.loontail.network.agent.LocalIdentity;
 import com.loontail.network.core.api.Dtos;
+import com.loontail.network.core.model.Loader;
+import com.loontail.network.core.model.NetworkStatus;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -62,11 +65,23 @@ final class ModalRowsTest {
     private static ModalView friendsView(NetworkData data, boolean hosting, UUID inviteWorld,
                                          UUID joinedWorld, Set<String> worldPlayers) {
         return new ModalView(null, data, "Host", true, hosting, false, false, false, false,
-                inviteWorld, joinedWorld, worldPlayers, List.of(), NO_ACTIONS);
+                inviteWorld, joinedWorld, worldPlayers, List.of(), null, NO_ACTIONS);
+    }
+
+    private static ModalView friendsViewWithIdentity(NetworkData data, LocalIdentity me) {
+        return new ModalView(null, data, "Host", true, false, false, false, false, false,
+                null, null, Set.of(), List.of(), me, NO_ACTIONS);
     }
 
     private static Dtos.FriendPresenceDto friend(String name, String status, UUID worldId) {
-        return new Dtos.FriendPresenceDto(uuid(name), null, name, null, null, status, worldId);
+        return new Dtos.FriendPresenceDto(uuid(name), null, name, null, null, status, worldId,
+                null, null);
+    }
+
+    private static Dtos.FriendPresenceDto friend(String name, String status, UUID worldId,
+                                                 String version, String loader) {
+        return new Dtos.FriendPresenceDto(uuid(name), null, name, null, null, status, worldId,
+                version, loader);
     }
 
     // --- FriendsModal -------------------------------------------------------
@@ -155,6 +170,74 @@ final class ModalRowsTest {
     }
 
     @Test
+    void anIncompatibleLoaderFriendShowsTheirSetupAndNoActionButton() {
+        NetworkData data = new NetworkData();
+        data.friends = List.of(friend("Alice", "joinable", uuid("w"), "1.21.4", "fabric"));
+        // Local is Vanilla on the same version → different loader → blocked.
+        LocalIdentity me = new LocalIdentity("1.21.4", Loader.VANILLA);
+
+        RowList.Row row = FriendsModal.buildRows(friendsViewWithIdentity(data, me)).get(0);
+
+        assertEquals("Fabric 1.21.4", row.secondLine, "the line spells out the friend's version + loader");
+        assertEquals(Theme.ONLINE, row.secondLineColor,
+                "the version line is green for an online friend (incompatibility shows via the missing button)");
+        assertEquals(1, row.actions.size(), "an incompatible friend carries only the remove ✕");
+        assertEquals("✕", row.actions.get(0).label);
+    }
+
+    @Test
+    void aFriendWithNoReportedLoaderShowsUnknownLoaderWithVersion() {
+        NetworkData data = new NetworkData();
+        data.friends = List.of(friend("Bob", "joinable", uuid("w"), "1.21.4", null));
+        LocalIdentity me = new LocalIdentity("1.21.4", Loader.FABRIC);
+
+        RowList.Row row = FriendsModal.buildRows(friendsViewWithIdentity(data, me)).get(0);
+
+        assertEquals(Lang.t("loontail.network.compat.unknown") + " 1.21.4", row.secondLine);
+        assertEquals(1, row.actions.size(), "no join action, only the remove ✕");
+        assertEquals("✕", row.actions.get(0).label);
+    }
+
+    @Test
+    void aDifferentVersionFriendShowsTheirVersion() {
+        NetworkData data = new NetworkData();
+        data.friends = List.of(friend("Cara", "joinable", uuid("w"), "1.21.5", "fabric"));
+        LocalIdentity me = new LocalIdentity("1.21.4", Loader.FABRIC);
+
+        RowList.Row row = FriendsModal.buildRows(friendsViewWithIdentity(data, me)).get(0);
+
+        assertEquals("Fabric 1.21.5", row.secondLine);
+        assertEquals(1, row.actions.size(), "a different version blocks the join (only the remove ✕)");
+        assertEquals("✕", row.actions.get(0).label);
+    }
+
+    @Test
+    void aCompatibleFriendShowsTheirSetupAndGetsTheJoinButton() {
+        NetworkData data = new NetworkData();
+        data.friends = List.of(friend("Dee", "joinable", uuid("w"), "1.21.4", "fabric"));
+        LocalIdentity me = new LocalIdentity("1.21.4", Loader.FABRIC);
+
+        RowList.Row row = FriendsModal.buildRows(friendsViewWithIdentity(data, me)).get(0);
+
+        assertEquals("Fabric 1.21.4", row.secondLine, "a compatible friend still shows version + loader");
+        assertEquals(Theme.ONLINE, row.secondLineColor, "an online friend's version line is green");
+        assertEquals(Lang.t("loontail.network.action.join"), row.actions.get(0).label);
+        assertTrue(row.actions.get(0).enabled);
+    }
+
+    @Test
+    void aFriendThatReportedNoSetupFallsBackToTheStatusWord() {
+        NetworkData data = new NetworkData();
+        data.friends = List.of(friend("Eve", "joinable", uuid("w"), null, null));
+        LocalIdentity me = new LocalIdentity("1.21.4", Loader.FABRIC);
+
+        RowList.Row row = FriendsModal.buildRows(friendsViewWithIdentity(data, me)).get(0);
+
+        assertEquals(Lang.t("loontail.network.status.joinable"), row.secondLine,
+                "with no reported version/loader the row shows the plain status");
+    }
+
+    @Test
     void buildRowsIsEmptyWhenThereAreNoFriendsAndNoSearch() {
         assertTrue(FriendsModal.buildRows(friendsView(new NetworkData(), false, null, null, Set.of()))
                 .isEmpty(), "no friends loaded and no active search → no rows");
@@ -176,7 +259,7 @@ final class ModalRowsTest {
                 false, from, from, host));
 
         ModalView view = new ModalView(null, data, "Host", true, false, false, false, false, false,
-                null, null, Set.of(), List.of(), NO_ACTIONS);
+                null, null, Set.of(), List.of(), null, NO_ACTIONS);
         List<RowList.Row> rows = ActivityModal.buildRows(view);
 
         assertEquals(4, rows.size(), "one row per friend-request / join-request / invite / approval");
@@ -190,7 +273,7 @@ final class ModalRowsTest {
     @Test
     void activityInboxIsEmptyWithoutNotifications() {
         ModalView view = new ModalView(null, new NetworkData(), "Host", true, false, false, false,
-                false, false, null, null, Set.of(), List.of(), NO_ACTIONS);
+                false, false, null, null, Set.of(), List.of(), null, NO_ACTIONS);
         assertTrue(ActivityModal.buildRows(view).isEmpty(), "an empty inbox builds no rows");
     }
 
@@ -203,7 +286,7 @@ final class ModalRowsTest {
                 new String[]{"Guest", "uuid-guest", "0"},
                 new String[]{"Admin", "uuid-admin", "1"});
         ModalView view = new ModalView(null, new NetworkData(), "Host", true, true, true, false,
-                false, false, null, null, Set.of(), players, NO_ACTIONS);
+                false, false, null, null, Set.of(), players, null, NO_ACTIONS);
 
         List<RowList.Row> rows = WorldModal.members(view);
 

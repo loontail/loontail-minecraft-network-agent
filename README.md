@@ -217,8 +217,10 @@ The `loontail-launcher` already injects JVM args (authlib-injector, etc.), so it
 slots the `-javaagent` and `-D` flags in the same place — no game files change.
 
 For local end-to-end testing, [`scripts/`](scripts/README.md) launches one or more
-vanilla clients of **any** version with the agent attached (offline identities,
-shared install via junctions): `npm install` then `npm run launch -- --version 1.21.4 --clients 3`.
+clients of **any** version **and loader** (vanilla/Fabric/Forge) with the agent attached
+(offline identities, shared install via junctions): `npm install` then
+`npm run launch -- --clients 3`. Mix versions/loaders to exercise the compatibility gate,
+e.g. `npm run launch -- Host@1.21.4:fabric Guest@1.21.4:vanilla`.
 
 ## Configure
 

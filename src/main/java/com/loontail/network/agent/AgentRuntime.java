@@ -36,11 +36,12 @@ public final class AgentRuntime {
     private final PresenceService presence;
     private final RelayManager relay;
     private final JoinService join;
+    private final LocalIdentity localIdentity;
 
     public AgentRuntime(AgentSettings settings, HttpClient httpClient,
                         ScheduledExecutorService scheduler, NetworkSessionManager session,
                         NetworkApiClient api, PresenceService presence, RelayManager relay,
-                        JoinService join) {
+                        JoinService join, LocalIdentity localIdentity) {
         this.settings = Objects.requireNonNull(settings, "settings");
         this.httpClient = Objects.requireNonNull(httpClient, "httpClient");
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
@@ -49,6 +50,7 @@ public final class AgentRuntime {
         this.presence = Objects.requireNonNull(presence, "presence");
         this.relay = Objects.requireNonNull(relay, "relay");
         this.join = Objects.requireNonNull(join, "join");
+        this.localIdentity = Objects.requireNonNull(localIdentity, "localIdentity");
     }
 
     /**
@@ -101,5 +103,10 @@ public final class AgentRuntime {
 
     public JoinService join() {
         return join;
+    }
+
+    /** This client's own (Minecraft version, mod loader), for join/invite compatibility gating. */
+    public LocalIdentity localIdentity() {
+        return localIdentity;
     }
 }

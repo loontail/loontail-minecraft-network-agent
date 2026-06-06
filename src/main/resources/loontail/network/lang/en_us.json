@@ -77,6 +77,13 @@
     "loontail.network.toast.lan_failed.body": "Hosting on the network is unavailable for this world",
     "loontail.network.toast.error": "Network error",
     "loontail.network.toast.connected": "Loontail Network connected",
+    "loontail.network.toast.incompatible": "Can't connect",
+
+    "loontail.network.compat.version": "Different version",
+    "loontail.network.compat.loader": "Different mod loader",
+    "loontail.network.compat.unknown": "Unknown loader",
+    "loontail.network.compat.body": "Your friend is on %s",
+    "loontail.network.compat.unknown.body": "Can't confirm your friend's version or mod loader",
 
     "loontail.network.error.unavailable": "Loontail Network service is unavailable"
 }

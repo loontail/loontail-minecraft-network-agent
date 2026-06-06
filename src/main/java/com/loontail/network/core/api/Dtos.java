@@ -1,5 +1,6 @@
 package com.loontail.network.core.api;
 
+import com.loontail.network.core.model.Loader;
 import com.loontail.network.core.model.NetworkStatus;
 
 import java.util.UUID;
@@ -41,10 +42,17 @@ public final class Dtos {
             String avatarUrl,
             String skinHash,
             String status,
-            UUID currentWorldSessionId
+            UUID currentWorldSessionId,
+            String minecraftVersion,
+            String loader
     ) {
         public NetworkStatus networkStatus() {
             return NetworkStatus.fromWire(status);
+        }
+
+        /** The friend's reported loader, or {@link Loader#UNKNOWN} when absent/unrecognized. */
+        public Loader loaderValue() {
+            return Loader.fromWire(loader);
         }
     }
 
@@ -92,11 +100,18 @@ public final class Dtos {
             UUID worldSessionId,
             UUID hostUserId,
             String expiresAt,
-            String invitePolicy
+            String invitePolicy,
+            String hostMinecraftVersion,
+            String hostLoader
     ) {
         /** Whether the joined world lets guests invite their own friends. */
         public boolean allowsFriendOfFriend() {
             return "friends_of_friends".equals(invitePolicy);
+        }
+
+        /** The host's reported loader, or {@link Loader#UNKNOWN} when absent/unrecognized. */
+        public Loader hostLoaderValue() {
+            return Loader.fromWire(hostLoader);
         }
     }
 

@@ -5,6 +5,7 @@ import com.loontail.network.agent.minecraft.ui.NetworkUi;
 import com.loontail.network.agent.minecraft.ui.NetworkUiPort;
 import com.loontail.network.agent.minecraft.version.Capability;
 import com.loontail.network.core.api.Dtos;
+import com.loontail.network.core.compat.Compatibility;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -187,6 +188,19 @@ public final class JoinController implements NetworkUiPort {
     @Override
     public void requestConnect(Dtos.JoinTicketDto ticket, String label) {
         if (ticket == null) {
+            return;
+        }
+        // Authoritative compatibility gate: every join path (direct, invite-accept, request-accept)
+        // converges here before the guest tunnel opens. The ticket carries the host's authoritative
+        // version/loader, so an incompatible join is refused even if a stale UI let the click through.
+        LocalIdentity me = runtime.localIdentity();
+        Compatibility.Verdict verdict = Compatibility.check(me.minecraftVersion(), me.loader(),
+                ticket.hostMinecraftVersion(), ticket.hostLoaderValue());
+        if (!verdict.compatible()) {
+            AgentLog.NETWORK.warn("Refusing join: incompatible with host (" + verdict.reason() + ")");
+            ui.toast(Lang.t("loontail.network.toast.incompatible"),
+                    CompatText.toastBody(verdict.reason(), ticket.hostMinecraftVersion(),
+                            ticket.hostLoaderValue()));
             return;
         }
         long issued = state.get().epoch();

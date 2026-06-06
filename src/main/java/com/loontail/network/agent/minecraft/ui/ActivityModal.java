@@ -1,8 +1,11 @@
 package com.loontail.network.agent.minecraft.ui;
 
 import com.loontail.network.agent.AgentRuntime;
+import com.loontail.network.agent.CompatText;
 import com.loontail.network.agent.Lang;
+import com.loontail.network.agent.LocalIdentity;
 import com.loontail.network.core.api.Dtos;
+import com.loontail.network.core.compat.Compatibility;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -52,8 +55,15 @@ final class ActivityModal implements OverlayModal {
             UUID id = request.id();
             RowList.Row row = RowList.Row.of(name, avatarOf(request.requester()))
                     .second(Lang.t("loontail.network.inbox.join_sub"), Theme.TEXT_MUTED, false);
-            row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.accept"), true, true,
-                    () -> actions.runAndReload(network.api().acceptJoinRequest(id))));
+            // The requester would connect to my world, so they must match my version/loader. An
+            // incompatible requester shows the reason and offers no Accept — only Decline.
+            Compatibility.Verdict verdict = verdictForUser(view, request.requester());
+            if (verdict.compatible()) {
+                row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.accept"), true, true,
+                        () -> actions.runAndReload(network.api().acceptJoinRequest(id))));
+            } else {
+                row.second(CompatText.shortLabel(verdict.reason()), Theme.TEXT_FAINT, false);
+            }
             row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.decline"), false, true,
                     () -> actions.runAndReload(network.api().declineJoinRequest(id))));
             rows.add(row);
@@ -65,8 +75,16 @@ final class ActivityModal implements OverlayModal {
             UUID avatar = invite.inviter() != null ? avatarOf(invite.inviter()) : avatarOf(invite.host());
             RowList.Row row = RowList.Row.of(name, avatar)
                     .second(Lang.t("loontail.network.inbox.invite_sub", hostName), Theme.TEXT_MUTED, false);
-            row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.join"), true, true,
-                    () -> actions.connectFromTicket(network.api().acceptInvite(id), null)));
+            // Accepting joins the host's world, so I must match the host's version/loader. When the
+            // host isn't a direct friend (friend-of-friend), the authoritative gate at connect applies.
+            // An incompatible host shows the reason and offers no Join — only Decline.
+            Compatibility.Verdict verdict = verdictForUser(view, invite.host());
+            if (verdict.compatible()) {
+                row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.join"), true, true,
+                        () -> actions.connectFromTicket(network.api().acceptInvite(id), null)));
+            } else {
+                row.second(CompatText.shortLabel(verdict.reason()), Theme.TEXT_FAINT, false);
+            }
             row.actions.add(RowList.Action.text(Lang.t("loontail.network.action.decline"), false, true,
                     () -> actions.runAndReload(network.api().declineInvite(id))));
             rows.add(row);
@@ -88,5 +106,33 @@ final class ActivityModal implements OverlayModal {
 
     private static UUID avatarOf(Dtos.UserDto user) {
         return user != null ? parseUuid(user.minecraftUuid()) : null;
+    }
+
+    /**
+     * Compatibility of the local player with {@code user} (the would-be host or guest), looked up
+     * from the loaded friends list for their reported version/loader. Returns compatible when the
+     * local identity is unresolved or {@code user} isn't a direct friend — the authoritative gate at
+     * connect time still enforces it for those cases.
+     */
+    private static Compatibility.Verdict verdictForUser(ModalView view, Dtos.UserDto user) {
+        LocalIdentity me = view.localIdentity();
+        if (me == null || user == null) {
+            return Compatibility.Verdict.OK;
+        }
+        Dtos.FriendPresenceDto friend = findFriend(view.data(), user.id());
+        if (friend == null) {
+            return Compatibility.Verdict.OK;
+        }
+        return Compatibility.check(me.minecraftVersion(), me.loader(),
+                friend.minecraftVersion(), friend.loaderValue());
+    }
+
+    private static Dtos.FriendPresenceDto findFriend(NetworkData data, UUID id) {
+        for (Dtos.FriendPresenceDto friend : orEmpty(data.friends)) {
+            if (id.equals(friend.id())) {
+                return friend;
+            }
+        }
+        return null;
     }
 }
