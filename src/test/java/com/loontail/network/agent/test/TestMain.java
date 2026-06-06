@@ -4,15 +4,9 @@ import com.loontail.network.agent.LangDuplicateKeyTest;
 import com.loontail.network.agent.LangParityTest;
 import com.loontail.network.agent.LaunchSessionParseTest;
 import com.loontail.network.agent.LaunchSessionSecurityTest;
-import com.loontail.network.agent.minecraft.ui.ThemeTest;
-import com.loontail.network.agent.minecraft.ui.UiTextTest;
-import com.loontail.network.core.NetworkConfigTest;
-import com.loontail.network.core.model.NetworkStatusWireTest;
 import com.loontail.network.core.presence.PresenceEpochRaceTest;
 import com.loontail.network.core.presence.PresenceServiceStateTest;
 import com.loontail.network.core.relay.RelayManagerCleanupTest;
-import com.loontail.network.core.signaling.SignalingClientTest;
-import com.loontail.network.core.signaling.SignalingHandshakeAuthTest;
 
 import java.util.List;
 
@@ -33,19 +27,13 @@ public final class TestMain {
 
     public static void main(String[] args) {
         List<Case> cases = List.of(
-                new Case("NetworkConfig", NetworkConfigTest::run),
-                new Case("NetworkStatusWire", NetworkStatusWireTest::run),
-                new Case("SignalingClient", SignalingClientTest::run),
-                new Case("SignalingHandshakeAuth", SignalingHandshakeAuthTest::run),
                 new Case("PresenceServiceState", PresenceServiceStateTest::run),
                 new Case("PresenceEpochRace", PresenceEpochRaceTest::run),
                 new Case("RelayManagerCleanup", RelayManagerCleanupTest::run),
                 new Case("LaunchSessionSecurity", LaunchSessionSecurityTest::run),
                 new Case("LaunchSessionParse", LaunchSessionParseTest::run),
                 new Case("LangParity", LangParityTest::run),
-                new Case("LangDuplicateKey", LangDuplicateKeyTest::run),
-                new Case("UiText", UiTextTest::run),
-                new Case("Theme", ThemeTest::run));
+                new Case("LangDuplicateKey", LangDuplicateKeyTest::run));
 
         int passed = 0;
         int failed = 0;

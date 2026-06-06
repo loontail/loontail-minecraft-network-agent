@@ -1,6 +1,8 @@
 package com.loontail.network.core.signaling;
 
-import com.loontail.network.agent.test.Assert;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
 import com.loontail.network.core.api.Dtos;
 import com.loontail.network.core.diag.TestLog;
 
@@ -12,6 +14,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 
+import org.junit.jupiter.api.Test;
+
 /**
  * Drives the signaling WebSocket text-frame boundary ({@code onText} → {@code dispatch})
  * with a recording {@link ServerEventListener} and a no-op {@link WebSocket}, fully
@@ -20,12 +24,13 @@ import java.util.concurrent.ScheduledExecutorService;
  * a missing required field, a bad UUID, a missing {@code invitePolicy}) is dropped
  * without throwing through the listener loop — the safe-mode guarantee for server input.
  */
-public final class SignalingClientTest {
+class SignalingClientTest {
 
     private static final UUID USER = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID WORLD = UUID.fromString("22222222-2222-2222-2222-222222222222");
 
-    public static void run() {
+    @Test
+    void routesWellFormedEventsAndDropsMalformedOnes() {
         Recorder listener = new Recorder();
         ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
             Thread thread = new Thread(runnable, "test-scheduler");
@@ -46,21 +51,21 @@ public final class SignalingClientTest {
 
     private static void routesWellFormedEvents(SignalingClient client, Recorder listener) {
         feed(client, "{\"type\":\"friendRemoved\",\"userId\":\"" + USER + "\"}");
-        Assert.equals(USER, listener.removedFriend, "friendRemoved routes with a parsed UUID");
+        assertEquals(USER, listener.removedFriend, "friendRemoved routes with a parsed UUID");
 
         feed(client, "{\"type\":\"presenceUpdate\",\"userId\":\"" + USER + "\"}");
-        Assert.equals(USER, listener.presenceUser, "presenceUpdate routes with a parsed UUID");
+        assertEquals(USER, listener.presenceUser, "presenceUpdate routes with a parsed UUID");
 
         feed(client, "{\"type\":\"friendRequest\",\"requestId\":\"" + USER
                 + "\",\"fromUser\":{\"id\":\"" + USER + "\",\"username\":\"alice\"}}");
-        Assert.equals(USER, listener.friendRequestId, "friendRequest routes with a parsed UUID");
-        Assert.notNull(listener.friendRequestUser, "friendRequest carries the embedded user DTO");
-        Assert.equals("alice", listener.friendRequestUser.username(), "embedded user DTO is parsed");
+        assertEquals(USER, listener.friendRequestId, "friendRequest routes with a parsed UUID");
+        assertNotNull(listener.friendRequestUser, "friendRequest carries the embedded user DTO");
+        assertEquals("alice", listener.friendRequestUser.username(), "embedded user DTO is parsed");
 
         feed(client, "{\"type\":\"worldPolicyChanged\",\"worldSessionId\":\"" + WORLD
                 + "\",\"invitePolicy\":\"friends_of_friends\"}");
-        Assert.equals(WORLD, listener.policyWorld, "worldPolicyChanged routes the world id");
-        Assert.equals("friends_of_friends", listener.policy, "worldPolicyChanged carries the policy");
+        assertEquals(WORLD, listener.policyWorld, "worldPolicyChanged routes the world id");
+        assertEquals("friends_of_friends", listener.policy, "worldPolicyChanged carries the policy");
     }
 
     private static void dropsMalformedEvents(SignalingClient client, Recorder listener) {
@@ -81,7 +86,7 @@ public final class SignalingClientTest {
                                       String label) {
         int before = listener.calls;
         feed(client, payload); // must not throw
-        Assert.equals(before, listener.calls, label + " produces no callback");
+        assertEquals(before, listener.calls, label + " produces no callback");
     }
 
     /** Deliver one complete text frame through the real onText path (last == true). */

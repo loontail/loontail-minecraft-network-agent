@@ -6,16 +6,10 @@ import com.loontail.network.agent.LangDuplicateKeyTest;
 import com.loontail.network.agent.LangParityTest;
 import com.loontail.network.agent.LaunchSessionParseTest;
 import com.loontail.network.agent.LaunchSessionSecurityTest;
-import com.loontail.network.agent.minecraft.ui.ThemeTest;
-import com.loontail.network.agent.minecraft.ui.UiTextTest;
 import com.loontail.network.agent.test.SkipException;
-import com.loontail.network.core.NetworkConfigTest;
-import com.loontail.network.core.model.NetworkStatusWireTest;
 import com.loontail.network.core.presence.PresenceEpochRaceTest;
 import com.loontail.network.core.presence.PresenceServiceStateTest;
 import com.loontail.network.core.relay.RelayManagerCleanupTest;
-import com.loontail.network.core.signaling.SignalingClientTest;
-import com.loontail.network.core.signaling.SignalingHandshakeAuthTest;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DynamicTest;
@@ -31,19 +25,13 @@ final class CustomSuiteBridge {
     @TestFactory
     Stream<DynamicTest> customSuite() {
         return Stream.of(
-                dynamicTest("NetworkConfig", skippable(NetworkConfigTest::run)),
-                dynamicTest("NetworkStatusWire", skippable(NetworkStatusWireTest::run)),
-                dynamicTest("SignalingClient", skippable(SignalingClientTest::run)),
-                dynamicTest("SignalingHandshakeAuth", skippable(SignalingHandshakeAuthTest::run)),
                 dynamicTest("PresenceServiceState", skippable(PresenceServiceStateTest::run)),
                 dynamicTest("PresenceEpochRace", skippable(PresenceEpochRaceTest::run)),
                 dynamicTest("RelayManagerCleanup", skippable(RelayManagerCleanupTest::run)),
                 dynamicTest("LaunchSessionSecurity", skippable(LaunchSessionSecurityTest::run)),
                 dynamicTest("LaunchSessionParse", skippable(LaunchSessionParseTest::run)),
                 dynamicTest("LangParity", skippable(LangParityTest::run)),
-                dynamicTest("LangDuplicateKey", skippable(LangDuplicateKeyTest::run)),
-                dynamicTest("UiText", skippable(UiTextTest::run)),
-                dynamicTest("Theme", skippable(ThemeTest::run)));
+                dynamicTest("LangDuplicateKey", skippable(LangDuplicateKeyTest::run)));
     }
 
     private static Executable skippable(Executable body) {

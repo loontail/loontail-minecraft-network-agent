@@ -1,16 +1,21 @@
 package com.loontail.network.agent.minecraft.ui;
 
-import com.loontail.network.agent.test.Assert;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.loontail.network.core.model.NetworkStatus;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * Encodes the palette's design rules as a regression guard: the chrome is monochrome
  * (greyscale), the status accents are coloured, blends are translucent and everything
  * else is fully opaque. {@code statusColor} covers every {@link NetworkStatus}.
  */
-public final class ThemeTest {
+class ThemeTest {
 
-    public static void run() {
+    @Test
+    void paletteFollowsTheMonochromeChromeAndColouredStatusRules() {
         // Chrome surfaces/text/controls are greyscale (R == G == B).
         int[] greyscale = {
                 Theme.PANEL, Theme.PANEL_HEADER, Theme.FIELD, Theme.BORDER, Theme.FRAME,
@@ -20,8 +25,8 @@ public final class ThemeTest {
                 Theme.ON_OP, Theme.ON_BADGE,
         };
         for (int color : greyscale) {
-            Assert.isTrue(isOpaque(color), "chrome colour is opaque: " + hex(color));
-            Assert.isTrue(isGrey(color), "chrome colour is monochrome (R==G==B): " + hex(color));
+            assertTrue(isOpaque(color), "chrome colour is opaque: " + hex(color));
+            assertTrue(isGrey(color), "chrome colour is monochrome (R==G==B): " + hex(color));
         }
 
         // Status accents carry hue (the only colour in the UI).
@@ -29,8 +34,8 @@ public final class ThemeTest {
                 Theme.ONLINE, Theme.IN_WORLD, Theme.JOINABLE, Theme.OP, Theme.BADGE, Theme.SWITCH_ON,
         };
         for (int color : coloured) {
-            Assert.isTrue(isOpaque(color), "status colour is opaque: " + hex(color));
-            Assert.isFalse(isGrey(color), "status colour carries hue (not grey): " + hex(color));
+            assertTrue(isOpaque(color), "status colour is opaque: " + hex(color));
+            assertFalse(isGrey(color), "status colour carries hue (not grey): " + hex(color));
         }
 
         // Blends are intentionally translucent.
@@ -38,12 +43,12 @@ public final class ThemeTest {
                 Theme.SCRIM, Theme.DIVIDER, Theme.ROW_HOVER, Theme.BEVEL_LIGHT, Theme.BEVEL_DARK,
         };
         for (int color : translucent) {
-            Assert.isFalse(isOpaque(color), "blend colour is translucent: " + hex(color));
+            assertFalse(isOpaque(color), "blend colour is translucent: " + hex(color));
         }
 
         // Every status maps to an opaque colour.
         for (NetworkStatus status : NetworkStatus.values()) {
-            Assert.isTrue(isOpaque(Theme.statusColor(status)), "statusColor opaque for " + status);
+            assertTrue(isOpaque(Theme.statusColor(status)), "statusColor opaque for " + status);
         }
     }
 

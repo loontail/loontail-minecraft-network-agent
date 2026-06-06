@@ -1,6 +1,9 @@
 package com.loontail.network.core.signaling;
 
-import com.loontail.network.agent.test.Assert;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.loontail.network.core.api.Dtos;
 import com.loontail.network.core.diag.TestLog;
 import com.sun.net.httpserver.HttpServer;
@@ -16,6 +19,9 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
 /**
  * Pins the signaling WebSocket handshake auth contract: the network session token
  * must travel in the {@code Authorization: Bearer} header and must NOT appear in
@@ -25,11 +31,13 @@ import java.util.concurrent.atomic.AtomicReference;
  * a query-param token — which the service would reject and which leaks the secret
  * into proxy/access logs (the bug class that broke signaling + relay-join once).
  */
-public final class SignalingHandshakeAuthTest {
+@Tag("integration")
+class SignalingHandshakeAuthTest {
 
     private static final String TOKEN = "regression-test-token-abc123";
 
-    public static void run() throws Exception {
+    @Test
+    void tokenTravelsInTheAuthorizationHeaderNotTheUrl() throws Exception {
         HttpServer server =
                 HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         AtomicReference<String> authHeader = new AtomicReference<>();
@@ -56,13 +64,13 @@ public final class SignalingHandshakeAuthTest {
                 HttpClient.newHttpClient(), scheduler);
         try {
             client.connect();
-            Assert.isTrue(received.await(5, TimeUnit.SECONDS),
+            assertTrue(received.await(5, TimeUnit.SECONDS),
                     "signaling client sent a handshake to the server");
-            Assert.equals("Bearer " + TOKEN, authHeader.get(),
+            assertEquals("Bearer " + TOKEN, authHeader.get(),
                     "token travels in the Authorization header");
-            Assert.equals("/signaling", requestUri.get().getPath(),
+            assertEquals("/signaling", requestUri.get().getPath(),
                     "handshake hits the /signaling path");
-            Assert.isNull(requestUri.get().getRawQuery(),
+            assertNull(requestUri.get().getRawQuery(),
                     "token must NOT be in the URL (no ?token= leak)");
         } finally {
             client.disconnect();
