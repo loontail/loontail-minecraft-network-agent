@@ -6,7 +6,6 @@ import com.loontail.network.agent.LangDuplicateKeyTest;
 import com.loontail.network.agent.LangParityTest;
 import com.loontail.network.agent.LaunchSessionParseTest;
 import com.loontail.network.agent.LaunchSessionSecurityTest;
-import com.loontail.network.agent.minecraft.EveryBindingReachableTest;
 import com.loontail.network.agent.minecraft.MappingsLoadStatesTest;
 import com.loontail.network.agent.minecraft.MappingsParseTest;
 import com.loontail.network.agent.minecraft.MappingsResolutionTest;
@@ -15,13 +14,6 @@ import com.loontail.network.agent.minecraft.hooks.HookTargetsTest;
 import com.loontail.network.agent.minecraft.hooks.ScreenTransformerSmokeTest;
 import com.loontail.network.agent.minecraft.ui.ThemeTest;
 import com.loontail.network.agent.minecraft.ui.UiTextTest;
-import com.loontail.network.agent.minecraft.version.AllProfilesConsistencyTest;
-import com.loontail.network.agent.minecraft.version.CoreBindingsAreOnlyOverlayEssentialsTest;
-import com.loontail.network.agent.minecraft.version.McVersionTest;
-import com.loontail.network.agent.minecraft.version.NoOrphanFeatureGroupTest;
-import com.loontail.network.agent.minecraft.version.ProfileConsistencyTest;
-import com.loontail.network.agent.minecraft.version.VersionMatrixTest;
-import com.loontail.network.agent.minecraft.version.VersionProfilesTest;
 import com.loontail.network.agent.test.SkipException;
 import com.loontail.network.core.NetworkConfigTest;
 import com.loontail.network.core.model.NetworkStatusWireTest;
@@ -45,15 +37,6 @@ final class CustomSuiteBridge {
     @TestFactory
     Stream<DynamicTest> customSuite() {
         return Stream.of(
-                dynamicTest("McVersion", skippable(McVersionTest::run)),
-                dynamicTest("VersionProfiles", skippable(VersionProfilesTest::run)),
-                dynamicTest("ProfileConsistency", skippable(ProfileConsistencyTest::run)),
-                dynamicTest("AllProfilesConsistency", skippable(AllProfilesConsistencyTest::run)),
-                dynamicTest("CoreBindingsAreOnlyOverlayEssentials",
-                        skippable(CoreBindingsAreOnlyOverlayEssentialsTest::run)),
-                dynamicTest("NoOrphanFeatureGroup", skippable(NoOrphanFeatureGroupTest::run)),
-                dynamicTest("EveryBindingReachable", skippable(EveryBindingReachableTest::run)),
-                dynamicTest("VersionMatrix", skippable(VersionMatrixTest::run)),
                 dynamicTest("Mappings", skippable(MappingsTest::run)),
                 dynamicTest("MappingsLoadStates", skippable(MappingsLoadStatesTest::run)),
                 dynamicTest("MappingsParse", skippable(MappingsParseTest::run)),

@@ -1,8 +1,10 @@
 package com.loontail.network.agent.minecraft.version;
 
-import com.loontail.network.agent.test.Assert;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.EnumSet;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * Locks the {@link FeatureGroup#CORE} surface to exactly the immediate-mode overlay
@@ -12,9 +14,10 @@ import java.util.EnumSet;
  * before they were removed. This guard fails if any binding outside the documented set
  * is marked CORE (or an essential is dropped), forcing the change to be deliberate.
  */
-public final class CoreBindingsAreOnlyOverlayEssentialsTest {
+class CoreBindingsAreOnlyOverlayEssentialsTest {
 
-    public static void run() {
+    @Test
+    void coreContainsExactlyTheImmediateModeEssentials() {
         EnumSet<MemberRef> core = EnumSet.noneOf(MemberRef.class);
         for (MemberBinding binding : new ModernProfile().bindings()) {
             if (binding.group() == FeatureGroup.CORE) {
@@ -33,7 +36,7 @@ public final class CoreBindingsAreOnlyOverlayEssentialsTest {
                 MemberRef.FONT_WIDTH, MemberRef.COMPONENT_LITERAL,
                 MemberRef.TOAST_ADD, MemberRef.TOAST_ID_PERIODIC);
 
-        Assert.equals(expected, core,
+        assertEquals(expected, core,
                 "CORE bindings must be exactly the immediate-mode overlay essentials "
                         + "(no native Button/EditBox/widget keys)");
     }

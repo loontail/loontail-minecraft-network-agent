@@ -1,10 +1,14 @@
 package com.loontail.network.agent.minecraft.version;
 
-import com.loontail.network.agent.test.Assert;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * Static self-consistency of <em>every</em> registered {@link VersionProfile}, not just the modern
@@ -15,7 +19,7 @@ import java.util.Set;
  * unclaimed feature group, or a profile that dropped a non-pose CORE essential the overlay needs to
  * draw at all.
  */
-public final class AllProfilesConsistencyTest {
+class AllProfilesConsistencyTest {
 
     /** CORE members the overlay genuinely cannot draw without, on any version (pose excluded — the
      *  2D-pose era drops it and the bridge no-ops the layer). Must be present and CORE everywhere. */
@@ -44,9 +48,10 @@ public final class AllProfilesConsistencyTest {
             MemberRef.TOAST_ADD, MemberRef.TOAST_ID_PERIODIC,
             MemberRef.GUI_POSE, MemberRef.POSE_PUSH, MemberRef.POSE_POP, MemberRef.POSE_TRANSLATE);
 
-    public static void run() {
+    @Test
+    void everyRegisteredProfileIsSelfConsistent() {
         List<VersionProfile> profiles = VersionProfiles.all();
-        Assert.isTrue(!profiles.isEmpty(), "profiles are registered");
+        assertTrue(!profiles.isEmpty(), "profiles are registered");
         for (VersionProfile profile : profiles) {
             check(profile);
         }
@@ -55,7 +60,7 @@ public final class AllProfilesConsistencyTest {
     private static void check(VersionProfile profile) {
         String id = profile.id();
         List<MemberBinding> bindings = profile.bindings();
-        Assert.isTrue(!bindings.isEmpty(), id + " has bindings");
+        assertTrue(!bindings.isEmpty(), id + " has bindings");
 
         EnumSet<FeatureGroup> claimed = EnumSet.of(FeatureGroup.CORE);
         for (Capability capability : Capability.values()) {
@@ -65,21 +70,21 @@ public final class AllProfilesConsistencyTest {
         EnumSet<MemberRef> seen = EnumSet.noneOf(MemberRef.class);
         EnumSet<MemberRef> core = EnumSet.noneOf(MemberRef.class);
         for (MemberBinding binding : bindings) {
-            Assert.isFalse(seen.contains(binding.ref()), id + " duplicate binding for " + binding.ref());
+            assertFalse(seen.contains(binding.ref()), id + " duplicate binding for " + binding.ref());
             seen.add(binding.ref());
             if (binding.group() == FeatureGroup.CORE) {
                 core.add(binding.ref());
             }
-            Assert.notNull(binding.group(), id + " " + binding.ref() + " has a feature group");
-            Assert.isTrue(claimed.contains(binding.group()),
+            assertNotNull(binding.group(), id + " " + binding.ref() + " has a feature group");
+            assertTrue(claimed.contains(binding.group()),
                     id + " " + binding.ref() + " is in unclaimed group " + binding.group());
-            Assert.isTrue(binding.ownerMojClass() != null && !binding.ownerMojClass().isEmpty(),
+            assertTrue(binding.ownerMojClass() != null && !binding.ownerMojClass().isEmpty(),
                     id + " " + binding.ref() + " has an owner class");
             switch (binding.kind()) {
-                case METHOD, CONSTRUCTOR -> Assert.isTrue(
+                case METHOD, CONSTRUCTOR -> assertTrue(
                         binding.signature().contains("(") && binding.signature().contains(")"),
                         id + " " + binding.ref() + " method/ctor signature needs parens: " + binding.signature());
-                case FIELD -> Assert.isTrue(
+                case FIELD -> assertTrue(
                         !binding.signature().isEmpty() && !binding.signature().contains("("),
                         id + " " + binding.ref() + " field signature must be a bare name: " + binding.signature());
                 case CLASS -> {
@@ -89,42 +94,42 @@ public final class AllProfilesConsistencyTest {
         }
 
         for (MemberRef essential : DRAW_ESSENTIALS) {
-            Assert.isTrue(core.contains(essential), id + " missing CORE draw essential: " + essential);
+            assertTrue(core.contains(essential), id + " missing CORE draw essential: " + essential);
         }
         // Upper bound: CORE must not silently grow. A non-degrading binding that drifts disables the
         // whole UI, so nothing outside the documented essentials may be CORE on any profile.
         EnumSet<MemberRef> extraCore = EnumSet.copyOf(core);
         extraCore.removeAll(ALLOWED_CORE);
-        Assert.isTrue(extraCore.isEmpty(), id + " has non-essential bindings marked CORE: " + extraCore);
+        assertTrue(extraCore.isEmpty(), id + " has non-essential bindings marked CORE: " + extraCore);
 
         // Every HookKind must be covered, and hooks must be well-formed.
         List<HookSpec> hooks = profile.hooks();
-        Assert.isTrue(!hooks.isEmpty(), id + " has hooks");
+        assertTrue(!hooks.isEmpty(), id + " has hooks");
         EnumSet<HookKind> covered = EnumSet.noneOf(HookKind.class);
         for (HookSpec hook : hooks) {
-            Assert.notNull(hook.kind(), id + " hook has a kind");
-            Assert.isTrue(hook.instrumentClass() != null && !hook.instrumentClass().isEmpty(),
+            assertNotNull(hook.kind(), id + " hook has a kind");
+            assertTrue(hook.instrumentClass() != null && !hook.instrumentClass().isEmpty(),
                     id + " hook has an instrument class");
-            Assert.isTrue(hook.declaringClass() != null && !hook.declaringClass().isEmpty(),
+            assertTrue(hook.declaringClass() != null && !hook.declaringClass().isEmpty(),
                     id + " hook has a declaring class");
-            Assert.isTrue(hook.signature().contains("(") && hook.signature().contains(")"),
+            assertTrue(hook.signature().contains("(") && hook.signature().contains(")"),
                     id + " hook signature needs parens: " + hook.signature());
             covered.add(hook.kind());
         }
         for (HookKind kind : HookKind.values()) {
-            Assert.isTrue(covered.contains(kind), id + " hook kind not covered: " + kind);
+            assertTrue(covered.contains(kind), id + " hook kind not covered: " + kind);
         }
 
         // mappedClasses() must include every method/field owner and every hook declaring class.
         Set<String> mapped = profile.mappedClasses();
         for (MemberBinding binding : bindings) {
             if (binding.kind() == MemberKind.METHOD || binding.kind() == MemberKind.FIELD) {
-                Assert.isTrue(mapped.contains(binding.ownerMojClass()),
+                assertTrue(mapped.contains(binding.ownerMojClass()),
                         id + " mappedClasses() missing member owner " + binding.ownerMojClass());
             }
         }
         for (HookSpec hook : hooks) {
-            Assert.isTrue(mapped.contains(hook.declaringClass()),
+            assertTrue(mapped.contains(hook.declaringClass()),
                     id + " mappedClasses() missing hook declaring class " + hook.declaringClass());
         }
     }

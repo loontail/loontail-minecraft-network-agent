@@ -1,11 +1,13 @@
 package com.loontail.network.agent.minecraft;
 
+import static org.junit.jupiter.api.Assertions.fail;
+
 import com.loontail.network.agent.minecraft.version.MemberBinding;
 import com.loontail.network.agent.minecraft.version.VersionProfile;
 import com.loontail.network.agent.minecraft.version.VersionProfiles;
-import com.loontail.network.agent.test.Assert;
-import com.loontail.network.agent.test.SkipException;
 
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
@@ -30,11 +32,12 @@ import java.util.Set;
  * {@code GETSTATIC MemberRef.*} it references and asserts every bound ref appears, so the
  * version surface cannot silently grow back.
  */
-public final class EveryBindingReachableTest {
+class EveryBindingReachableTest {
 
     private static final String MEMBER_REF = "com/loontail/network/agent/minecraft/version/MemberRef";
 
-    public static void run() throws IOException {
+    @Test
+    void everyBoundMemberRefIsReadByTheBridgeAndViceVersa() throws IOException {
         // The bridge delegates each call to the adapter that owns the group's refs, so the refs are
         // read across the bridge AND the ops/* adapters; union both to keep the reachability gate true
         // after the capability-adapter split (W6-T05).
@@ -61,7 +64,7 @@ public final class EveryBindingReachableTest {
             }
         }
         if (!unreachable.isEmpty()) {
-            Assert.fail("MemberRef bindings never read by MinecraftBridge (dead surface): "
+            fail("MemberRef bindings never read by MinecraftBridge (dead surface): "
                     + String.join(", ", unreachable));
         }
 
@@ -75,7 +78,7 @@ public final class EveryBindingReachableTest {
             }
         }
         if (!unbound.isEmpty()) {
-            Assert.fail("MinecraftBridge reads MemberRefs no profile binds: " + String.join(", ", unbound));
+            fail("MinecraftBridge reads MemberRefs no profile binds: " + String.join(", ", unbound));
         }
     }
 
@@ -83,7 +86,7 @@ public final class EveryBindingReachableTest {
     private static Set<String> referencedMemberRefs(Class<?> consumer) throws IOException {
         try (InputStream in = consumer.getResourceAsStream(consumer.getSimpleName() + ".class")) {
             if (in == null) {
-                throw new SkipException("cannot read bytecode for " + consumer.getName());
+                throw Assumptions.<RuntimeException>abort("cannot read bytecode for " + consumer.getName());
             }
             return referencedMemberRefs(in.readAllBytes());
         }
@@ -118,7 +121,7 @@ public final class EveryBindingReachableTest {
     private static List<byte[]> opsAdapterClassBytes() throws IOException {
         URL bridgeUrl = MinecraftBridge.class.getResource("MinecraftBridge.class");
         if (bridgeUrl == null || !"file".equals(bridgeUrl.getProtocol())) {
-            throw new SkipException("cannot locate compiled ops/ adapters from " + bridgeUrl);
+            throw Assumptions.<RuntimeException>abort("cannot locate compiled ops/ adapters from " + bridgeUrl);
         }
         Path minecraftDir = Path.of(bridgeUrl.getPath().replaceFirst("^/(?=[A-Za-z]:)", "")).getParent();
         Path opsDir = minecraftDir.resolve("ops");
@@ -132,7 +135,7 @@ public final class EveryBindingReachableTest {
             }
         }
         if (classes.isEmpty()) {
-            throw new SkipException("no compiled adapters found under " + opsDir);
+            throw Assumptions.<RuntimeException>abort("no compiled adapters found under " + opsDir);
         }
         return classes;
     }

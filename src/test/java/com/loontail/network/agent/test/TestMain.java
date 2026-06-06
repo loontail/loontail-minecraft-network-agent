@@ -4,7 +4,6 @@ import com.loontail.network.agent.LangDuplicateKeyTest;
 import com.loontail.network.agent.LangParityTest;
 import com.loontail.network.agent.LaunchSessionParseTest;
 import com.loontail.network.agent.LaunchSessionSecurityTest;
-import com.loontail.network.agent.minecraft.EveryBindingReachableTest;
 import com.loontail.network.agent.minecraft.MappingsLoadStatesTest;
 import com.loontail.network.agent.minecraft.MappingsParseTest;
 import com.loontail.network.agent.minecraft.MappingsResolutionTest;
@@ -13,13 +12,6 @@ import com.loontail.network.agent.minecraft.hooks.HookTargetsTest;
 import com.loontail.network.agent.minecraft.hooks.ScreenTransformerSmokeTest;
 import com.loontail.network.agent.minecraft.ui.ThemeTest;
 import com.loontail.network.agent.minecraft.ui.UiTextTest;
-import com.loontail.network.agent.minecraft.version.AllProfilesConsistencyTest;
-import com.loontail.network.agent.minecraft.version.CoreBindingsAreOnlyOverlayEssentialsTest;
-import com.loontail.network.agent.minecraft.version.McVersionTest;
-import com.loontail.network.agent.minecraft.version.NoOrphanFeatureGroupTest;
-import com.loontail.network.agent.minecraft.version.ProfileConsistencyTest;
-import com.loontail.network.agent.minecraft.version.VersionMatrixTest;
-import com.loontail.network.agent.minecraft.version.VersionProfilesTest;
 import com.loontail.network.core.NetworkConfigTest;
 import com.loontail.network.core.model.NetworkStatusWireTest;
 import com.loontail.network.core.presence.PresenceEpochRaceTest;
@@ -47,14 +39,6 @@ public final class TestMain {
 
     public static void main(String[] args) {
         List<Case> cases = List.of(
-                new Case("McVersion", McVersionTest::run),
-                new Case("VersionProfiles", VersionProfilesTest::run),
-                new Case("ProfileConsistency", ProfileConsistencyTest::run),
-                new Case("AllProfilesConsistency", AllProfilesConsistencyTest::run),
-                new Case("CoreBindingsAreOnlyOverlayEssentials", CoreBindingsAreOnlyOverlayEssentialsTest::run),
-                new Case("NoOrphanFeatureGroup", NoOrphanFeatureGroupTest::run),
-                new Case("EveryBindingReachable", EveryBindingReachableTest::run),
-                new Case("VersionMatrix", VersionMatrixTest::run),
                 new Case("Mappings(identity)", MappingsTest::run),
                 new Case("MappingsLoadStates", MappingsLoadStatesTest::run),
                 new Case("MappingsParse", MappingsParseTest::run),
