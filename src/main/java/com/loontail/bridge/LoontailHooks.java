@@ -1,22 +1,20 @@
-package com.loontail.network.agent.minecraft.hooks;
+package com.loontail.bridge;
 
 /**
- * Static call targets that the {@link ScreenTransformer}-injected bytecode calls
- * from inside Minecraft's classes. These run on the Minecraft render/client thread.
+ * Static call targets that the {@code ScreenTransformer}-injected bytecode calls from inside
+ * Minecraft's classes. These run on the Minecraft render/client thread.
  *
- * <p>Kept tiny and dependency-light on purpose: the injected {@code INVOKESTATIC}
- * references these methods by name + descriptor, so their signatures are a byte-stable
- * ABI and must not change. Each static is a thin shim delegating to a swappable
- * {@link HookSink} (ADR-0016) that holds the overlay + render-nesting state (and owns
- * bridge-init at the first render-enter, ADR-0017); the sink is published once via
- * {@link #setSink} through a single {@code volatile}. With no sink installed the void
- * hooks no-op and the input hooks default to {@code false} (not consumed), so vanilla keeps
- * handling the event.
+ * <p>Kept tiny and dependency-light on purpose: the injected {@code INVOKESTATIC} references these
+ * methods by name + descriptor, so their signatures are a byte-stable ABI and must not change. Each
+ * static is a thin shim delegating to a swappable {@link HookSink} (ADR-0016) that holds the overlay +
+ * render-nesting state (and owns bridge-init at the first render-enter, ADR-0017); the sink is published
+ * once via {@link #setSink} through a single {@code volatile}. With no sink installed the void hooks
+ * no-op and the input hooks default to {@code false} (not consumed), so vanilla keeps handling the event.
  *
- * <p>This class and {@link HookSink} together depend only on {@code java.base}, so under an
- * isolating mod loader they can be exposed on the bootstrap classloader (where the instrumented
- * game classes can resolve them) without dragging the network/UI graph — which uses
- * {@code java.net.http} — onto a classloader that cannot see it.
+ * <p>This class and {@link HookSink} are the ONLY types in {@code com.loontail.bridge} and depend only on
+ * {@code java.base}, so under an isolating mod loader they can be shipped as a nested bootstrap-only jar
+ * (excluded from the main jar) where the instrumented game classes can resolve them — without dragging
+ * the network/UI graph, which uses {@code java.net.http}, onto a classloader that cannot host it.
  */
 public final class LoontailHooks {
 
@@ -26,7 +24,7 @@ public final class LoontailHooks {
     }
 
     /**
-     * Publish the sink the hooks delegate to (the app-side {@link HookDispatcher} in production).
+     * Publish the sink the hooks delegate to (the app-side {@code HookDispatcher} in production).
      * Passing {@code null} clears it, so the void hooks no-op and the input guards fall through —
      * the path the no-overlay mode and the fall-through tests exercise.
      */

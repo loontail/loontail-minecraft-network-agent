@@ -1,7 +1,7 @@
 package com.loontail.network.agent.minecraft;
 
 import com.loontail.network.agent.minecraft.hooks.HookDispatcher;
-import com.loontail.network.agent.minecraft.hooks.LoontailHooks;
+import com.loontail.bridge.LoontailHooks;
 import com.loontail.network.agent.minecraft.version.Capability;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassWriter;

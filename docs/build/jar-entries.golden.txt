@@ -2,6 +2,9 @@ META-INF/
 META-INF/MANIFEST.MF
 com/
 com/loontail/
+com/loontail/bridge/
+com/loontail/bridge/HookSink.class
+com/loontail/bridge/LoontailHooks.class
 com/loontail/network/
 com/loontail/network/agent/
 com/loontail/network/agent/AgentArgs.class
@@ -53,10 +56,8 @@ com/loontail/network/agent/minecraft/MinecraftBridge.class
 com/loontail/network/agent/minecraft/hooks/
 com/loontail/network/agent/minecraft/hooks/HookBridge.class
 com/loontail/network/agent/minecraft/hooks/HookDispatcher.class
-com/loontail/network/agent/minecraft/hooks/HookSink.class
 com/loontail/network/agent/minecraft/hooks/Hooks$1.class
 com/loontail/network/agent/minecraft/hooks/Hooks.class
-com/loontail/network/agent/minecraft/hooks/LoontailHooks.class
 com/loontail/network/agent/minecraft/hooks/ScreenTransformer$1.class
 com/loontail/network/agent/minecraft/hooks/ScreenTransformer$Hook.class
 com/loontail/network/agent/minecraft/hooks/ScreenTransformer$HookInjector.class

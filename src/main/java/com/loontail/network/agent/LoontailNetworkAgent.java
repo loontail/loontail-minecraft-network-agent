@@ -7,7 +7,7 @@ import com.loontail.network.agent.minecraft.hooks.HookBridge;
 import com.loontail.network.agent.minecraft.hooks.HookDispatcher;
 import com.loontail.network.agent.minecraft.hooks.Hooks;
 import com.loontail.network.agent.minecraft.ui.NetworkOverlay;
-import com.loontail.network.agent.minecraft.hooks.LoontailHooks;
+import com.loontail.bridge.LoontailHooks;
 import com.loontail.network.agent.minecraft.MappingProvider;
 import com.loontail.network.agent.minecraft.MinecraftBridge;
 import com.loontail.network.agent.minecraft.hooks.ScreenTransformer;

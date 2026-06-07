@@ -42,8 +42,8 @@ import org.objectweb.asm.Opcodes;
  */
 class TransformerRenderDepthTest {
 
-    private static final String HOOKS = "com/loontail/network/agent/minecraft/hooks/LoontailHooks";
-    private static final String HOOKS_BINARY = "com.loontail.network.agent.minecraft.hooks.LoontailHooks";
+    private static final String HOOKS = "com/loontail/bridge/LoontailHooks";
+    private static final String HOOKS_BINARY = "com.loontail.bridge.LoontailHooks";
     private static final String TARGET_INTERNAL = "com/loontail/synthetic/RenderDepthTarget";
     private static final String TARGET_BINARY = "com.loontail.synthetic.RenderDepthTarget";
     private static final String RENDER_DESCRIPTOR = "(Ljava/lang/Object;II)V";

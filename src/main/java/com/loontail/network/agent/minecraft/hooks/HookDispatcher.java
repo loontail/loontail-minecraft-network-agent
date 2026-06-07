@@ -1,5 +1,6 @@
 package com.loontail.network.agent.minecraft.hooks;
 
+import com.loontail.bridge.HookSink;
 import com.loontail.network.agent.AgentLog;
 import com.loontail.network.agent.minecraft.McClient;
 import com.loontail.network.agent.minecraft.ui.NetworkOverlay;

@@ -41,7 +41,7 @@ import org.objectweb.asm.Opcodes;
  */
 public final class ScreenTransformer implements ClassFileTransformer {
 
-    private static final String HOOKS = "com/loontail/network/agent/minecraft/hooks/LoontailHooks";
+    private static final String HOOKS = "com/loontail/bridge/LoontailHooks";
 
     /** One method to instrument: its obfuscated {@code name+descriptor} and what to inject. */
     public record Hook(String name, String descriptor, HookKind kind) {

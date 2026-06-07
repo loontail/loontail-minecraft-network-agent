@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.loontail.bridge.LoontailHooks;
 import com.loontail.network.agent.minecraft.version.HookKind;
 
 import java.util.HashSet;
@@ -35,8 +36,8 @@ import org.objectweb.asm.Opcodes;
  */
 class ScreenTransformerSmokeTest {
 
-    private static final String HOOKS = "com/loontail/network/agent/minecraft/hooks/LoontailHooks";
-    private static final String HOOKS_BINARY = "com.loontail.network.agent.minecraft.hooks.LoontailHooks";
+    private static final String HOOKS = "com/loontail/bridge/LoontailHooks";
+    private static final String HOOKS_BINARY = "com.loontail.bridge.LoontailHooks";
     private static final String TARGET_INTERNAL = "com/loontail/synthetic/HookTarget";
     private static final String TARGET_BINARY = "com.loontail.synthetic.HookTarget";
 

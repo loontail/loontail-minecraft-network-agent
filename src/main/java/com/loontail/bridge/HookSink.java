@@ -1,14 +1,15 @@
-package com.loontail.network.agent.minecraft.hooks;
+package com.loontail.bridge;
 
 /**
  * The callback surface behind {@link LoontailHooks}, kept as a separate interface so the two of them
- * form a tiny {@code java.base}-only bridge. Under an isolating mod loader (Fabric/Quilt, Forge) the
- * agent exposes <em>only</em> {@code LoontailHooks} + {@code HookSink} on the bootstrap classloader so
- * the instrumented game classes can resolve them; the implementation ({@code HookDispatcher}) and the
+ * form a tiny {@code java.base}-only bridge in their own package. Under an isolating mod loader
+ * (Fabric/Quilt Knot, Forge/NeoForge), the agent exposes <em>only</em> this package — {@code LoontailHooks}
+ * + {@code HookSink} — on the bootstrap classloader (a nested {@code loontail-bridge.jar} excluded from the
+ * main jar and appended in premain), so the instrumented game classes can resolve the injected
+ * {@code INVOKESTATIC} via bootstrap parent-delegation. The implementation ({@code HookDispatcher}) and the
  * rest of the agent — which use {@code java.net.http} and other platform-loader modules the bootstrap
- * loader cannot see — stay on the app classloader. The implementation is published into
- * {@code LoontailHooks} via {@link LoontailHooks#setSink} and reached across that loader boundary
- * through this interface, so its method signatures use only {@code Object}/primitives.
+ * loader cannot host — stay on the app classloader and are reached across the loader boundary through this
+ * interface, so its method signatures use only {@code Object}/primitives.
  */
 public interface HookSink {
 
