@@ -52,7 +52,12 @@ public final class GuestRelay {
     public CompletableFuture<Integer> start() {
         CompletableFuture<Integer> portFuture = new CompletableFuture<>();
         try {
-            ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+            // Bind the IPv4 loopback explicitly. JoinController hands Minecraft the literal
+            // "127.0.0.1:<port>", so the listener must live on 127.0.0.1. getLoopbackAddress() can
+            // resolve to the IPv6 loopback (::1) depending on the JVM's IPv6 configuration, which leaves
+            // Minecraft's IPv4 connect refused ("Connection refused: getsockopt") even though the socket
+            // is bound — observed under Forge where the JVM preferred ::1.
+            ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
             this.serverSocket = server;
             int port = server.getLocalPort();
 
