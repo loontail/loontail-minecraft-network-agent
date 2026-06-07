@@ -169,9 +169,9 @@ public final class MappingProvider {
     /**
      * Pick the runtime naming for an obfuscated table. Fabric/Quilt run intermediary names, so the table
      * is wrapped in the {@link IntermediaryNamespace} (Mojmap &rarr; official &rarr; intermediary, the
-     * official leg being this very table); vanilla uses the obfuscated table directly. NeoForge never
-     * reaches here — it resolves to {@link MappingSource.IdentityRuntime} before the client.txt check —
-     * and classic Forge falls through to the obfuscated table until its SRG namespace lands (Phase 5).
+     * official leg being this very table); vanilla uses the obfuscated table directly. NeoForge and Forge
+     * never reach here — both resolve to {@link MappingSource.IdentityRuntime} (Mojmap-official runtime)
+     * before the client.txt check.
      */
     private static LoaderNaming forLoader(MappingTable table, Loader loader) {
         return switch (loader) {
@@ -240,9 +240,12 @@ public final class MappingProvider {
         if (gameDir == null || version == null) {
             return done(new MappingSource.MissingMetadata("no gameDir/version"));
         }
-        // NeoForge runs a full Mojmap (deobfuscated) runtime on every version, so it resolves to the
-        // identity namespace and needs no client.txt — independent of the version's obfuscation era.
-        if (loader == Loader.NEOFORGE) {
+        // NeoForge and modern (1.20.2+) Forge both run a deobfuscated MOJANG-OFFICIAL (Mojmap) runtime:
+        // classes AND members carry their official names (the SRG/mcp_config layer is build-time only,
+        // remapped to official before launch). Both therefore resolve to the identity namespace and need
+        // no client.txt — independent of the version's obfuscation era. The agent's supported floor is
+        // 1.20.2, after Forge's move to official-at-runtime, so no Mixed-SRG namespace is needed.
+        if (loader == Loader.NEOFORGE || loader == Loader.FORGE) {
             return done(new MappingSource.IdentityRuntime(version));
         }
         Path versionDir = gameDir.resolve("versions").resolve(version);
