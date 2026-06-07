@@ -91,6 +91,13 @@ public class Profile_1_20_2 implements VersionProfile {
             "net.minecraft.client.gui.components.events.ContainerEventHandler";
     protected static final String ABSTRACT_CONTAINER_EVENT_HANDLER =
             "net.minecraft.client.gui.components.events.AbstractContainerEventHandler";
+    // The ROOT interfaces that first declare the hooked render/input methods. Fabric/Quilt intermediary
+    // records an override's mapping on the interface that declares it (not on the concrete subclass), and
+    // Mojang obfuscation gives the override the SAME name as the interface method — so resolving a hook's
+    // method NAME here resolves identically on vanilla (obf), Fabric (intermediary) and 26.1+ (identity).
+    protected static final String RENDERABLE = "net.minecraft.client.gui.components.Renderable";
+    protected static final String GUI_EVENT_LISTENER =
+            "net.minecraft.client.gui.components.events.GuiEventListener";
     protected static final String SOUND_MANAGER = "net.minecraft.client.sounds.SoundManager";
     protected static final String SOUND_INSTANCE = "net.minecraft.client.resources.sounds.SoundInstance";
     protected static final String SIMPLE_SOUND_INSTANCE =
@@ -347,9 +354,11 @@ public class Profile_1_20_2 implements VersionProfile {
      */
     protected List<HookSpec> renderHooks() {
         String render = renderMethodName() + "(" + guiGraphicsClass() + ",int,int,float)";
+        // Look the method NAME up on the root Renderable interface (see RENDERABLE) so it resolves under
+        // intermediary as well as obf/identity; instrument both Screen and its TitleScreen override.
         return List.of(
-                HookSpec.own(SCREEN, render, HookKind.RENDER_OVERLAY),
-                HookSpec.inherited(TITLE_SCREEN, SCREEN, render, HookKind.RENDER_OVERLAY));
+                HookSpec.inherited(SCREEN, RENDERABLE, render, HookKind.RENDER_OVERLAY),
+                HookSpec.inherited(TITLE_SCREEN, RENDERABLE, render, HookKind.RENDER_OVERLAY));
     }
 
     /** Observe the client tick (drives auto open-to-LAN and auto Direct-Connect). */
@@ -370,20 +379,29 @@ public class Profile_1_20_2 implements VersionProfile {
         String mouseScrolled = "mouseScrolled(double,double,double,double)";
         String keyPressed = "keyPressed(int,int,int)";
         String charTyped = "charTyped(char,int)";
+        // Resolve every input method NAME on the root GuiEventListener interface (see GUI_EVENT_LISTENER);
+        // instrument each class in the hierarchy that may override it — the transformer skips the ones
+        // whose bytecode doesn't declare the method on this version.
         return List.of(
-                HookSpec.own(SCREEN, keyPressed, HookKind.KEY_PRESS),
-                HookSpec.own(CONTAINER_EVENT_HANDLER, keyPressed, HookKind.KEY_PRESS),
+                HookSpec.inherited(SCREEN, GUI_EVENT_LISTENER, keyPressed, HookKind.KEY_PRESS),
+                HookSpec.inherited(CONTAINER_EVENT_HANDLER, GUI_EVENT_LISTENER, keyPressed, HookKind.KEY_PRESS),
 
-                HookSpec.own(SCREEN, mouseClicked, HookKind.MOUSE_CLICK),
-                HookSpec.own(ABSTRACT_CONTAINER_EVENT_HANDLER, mouseClicked, HookKind.MOUSE_CLICK),
-                HookSpec.own(CONTAINER_EVENT_HANDLER, mouseClicked, HookKind.MOUSE_CLICK),
+                HookSpec.inherited(SCREEN, GUI_EVENT_LISTENER, mouseClicked, HookKind.MOUSE_CLICK),
+                HookSpec.inherited(ABSTRACT_CONTAINER_EVENT_HANDLER, GUI_EVENT_LISTENER, mouseClicked,
+                        HookKind.MOUSE_CLICK),
+                HookSpec.inherited(CONTAINER_EVENT_HANDLER, GUI_EVENT_LISTENER, mouseClicked,
+                        HookKind.MOUSE_CLICK),
 
-                HookSpec.own(SCREEN, mouseScrolled, HookKind.MOUSE_SCROLL),
-                HookSpec.own(ABSTRACT_CONTAINER_EVENT_HANDLER, mouseScrolled, HookKind.MOUSE_SCROLL),
-                HookSpec.own(CONTAINER_EVENT_HANDLER, mouseScrolled, HookKind.MOUSE_SCROLL),
+                HookSpec.inherited(SCREEN, GUI_EVENT_LISTENER, mouseScrolled, HookKind.MOUSE_SCROLL),
+                HookSpec.inherited(ABSTRACT_CONTAINER_EVENT_HANDLER, GUI_EVENT_LISTENER, mouseScrolled,
+                        HookKind.MOUSE_SCROLL),
+                HookSpec.inherited(CONTAINER_EVENT_HANDLER, GUI_EVENT_LISTENER, mouseScrolled,
+                        HookKind.MOUSE_SCROLL),
 
-                HookSpec.own(SCREEN, charTyped, HookKind.CHAR_TYPED),
-                HookSpec.own(ABSTRACT_CONTAINER_EVENT_HANDLER, charTyped, HookKind.CHAR_TYPED),
-                HookSpec.own(CONTAINER_EVENT_HANDLER, charTyped, HookKind.CHAR_TYPED));
+                HookSpec.inherited(SCREEN, GUI_EVENT_LISTENER, charTyped, HookKind.CHAR_TYPED),
+                HookSpec.inherited(ABSTRACT_CONTAINER_EVENT_HANDLER, GUI_EVENT_LISTENER, charTyped,
+                        HookKind.CHAR_TYPED),
+                HookSpec.inherited(CONTAINER_EVENT_HANDLER, GUI_EVENT_LISTENER, charTyped,
+                        HookKind.CHAR_TYPED));
     }
 }
