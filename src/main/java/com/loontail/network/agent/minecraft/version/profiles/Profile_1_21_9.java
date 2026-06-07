@@ -85,15 +85,35 @@ public class Profile_1_21_9 extends Profile_1_21_6 {
 
     @Override
     protected List<HookSpec> inputHooks() {
-        // 1.21.9 input rewrite — single event records. keyPressed still on Screen;
-        // mouse/scroll/char live on the ContainerEventHandler chain (Screen inherits).
+        String keyPressed = "keyPressed(" + KEY_EVENT + ")";
+        String mouseClicked = "mouseClicked(" + MOUSE_EVENT + ",boolean)";
+        String mouseScrolled = "mouseScrolled(double,double,double,double)";
+        String charTyped = "charTyped(" + CHAR_EVENT + ")";
+        // 1.21.9 input rewrite — single event records. Resolve each NAME on the root GuiEventListener
+        // interface (see Profile_1_20_2#inputHooks): the intermediary records the override there, so an
+        // own-class lookup on Screen/ContainerEventHandler misses and the overlay never receives input
+        // (dead buttons, modals never open). Instrument every class that may override; the transformer
+        // skips the ones whose bytecode doesn't declare the method on this version.
         return List.of(
-                HookSpec.own(SCREEN, "keyPressed(" + KEY_EVENT + ")", HookKind.KEY_PRESS),
-                HookSpec.own(CONTAINER_EVENT_HANDLER, "keyPressed(" + KEY_EVENT + ")", HookKind.KEY_PRESS),
-                HookSpec.own(CONTAINER_EVENT_HANDLER, "mouseClicked(" + MOUSE_EVENT + ",boolean)",
+                HookSpec.inherited(SCREEN, GUI_EVENT_LISTENER, keyPressed, HookKind.KEY_PRESS),
+                HookSpec.inherited(CONTAINER_EVENT_HANDLER, GUI_EVENT_LISTENER, keyPressed, HookKind.KEY_PRESS),
+
+                HookSpec.inherited(SCREEN, GUI_EVENT_LISTENER, mouseClicked, HookKind.MOUSE_CLICK),
+                HookSpec.inherited(ABSTRACT_CONTAINER_EVENT_HANDLER, GUI_EVENT_LISTENER, mouseClicked,
                         HookKind.MOUSE_CLICK),
-                HookSpec.own(CONTAINER_EVENT_HANDLER, "mouseScrolled(double,double,double,double)",
+                HookSpec.inherited(CONTAINER_EVENT_HANDLER, GUI_EVENT_LISTENER, mouseClicked,
+                        HookKind.MOUSE_CLICK),
+
+                HookSpec.inherited(SCREEN, GUI_EVENT_LISTENER, mouseScrolled, HookKind.MOUSE_SCROLL),
+                HookSpec.inherited(ABSTRACT_CONTAINER_EVENT_HANDLER, GUI_EVENT_LISTENER, mouseScrolled,
                         HookKind.MOUSE_SCROLL),
-                HookSpec.own(CONTAINER_EVENT_HANDLER, "charTyped(" + CHAR_EVENT + ")", HookKind.CHAR_TYPED));
+                HookSpec.inherited(CONTAINER_EVENT_HANDLER, GUI_EVENT_LISTENER, mouseScrolled,
+                        HookKind.MOUSE_SCROLL),
+
+                HookSpec.inherited(SCREEN, GUI_EVENT_LISTENER, charTyped, HookKind.CHAR_TYPED),
+                HookSpec.inherited(ABSTRACT_CONTAINER_EVENT_HANDLER, GUI_EVENT_LISTENER, charTyped,
+                        HookKind.CHAR_TYPED),
+                HookSpec.inherited(CONTAINER_EVENT_HANDLER, GUI_EVENT_LISTENER, charTyped,
+                        HookKind.CHAR_TYPED));
     }
 }
