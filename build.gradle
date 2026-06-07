@@ -75,10 +75,31 @@ tasks.named('jar') {
     enabled = false
 }
 
+// The bootstrap hook bridge: a tiny java.base-only jar containing ONLY com.loontail.bridge.*
+// (LoontailHooks + HookSink). premain appends it to the bootstrap classloader so a mod loader's
+// isolated game classloader (Fabric Knot, NeoForge FML) can resolve the injected INVOKESTATIC via
+// parent delegation. It ships as a nested resource inside the agent jar AND is excluded from the agent
+// jar's own class tree, so the bridge lives ONLY on the bootstrap loader (never the app/system classpath
+// — which is exactly what made Knot refuse it before).
+def hookBridgeJar = tasks.register('hookBridgeJar', Jar) {
+    archiveFileName = 'loontail-bridge.jar'
+    destinationDirectory = layout.buildDirectory.dir('bridge')
+    from(sourceSets.main.output) {
+        include 'com/loontail/bridge/**'
+    }
+}
+
 tasks.named('shadowJar') {
+    dependsOn hookBridgeJar
     archiveClassifier = ''
     relocate 'com.google.gson', 'com.loontail.network.agent.shaded.gson'
     relocate 'org.objectweb.asm', 'com.loontail.network.agent.shaded.asm'
+    // The bridge ships as the nested loontail-bridge.jar (below), not as loose classes on the agent
+    // classpath — so it resolves ONLY from the bootstrap loader at runtime.
+    exclude 'com/loontail/bridge/**'
+    from(hookBridgeJar) {
+        into 'loontail/network'
+    }
     exclude 'META-INF/maven/**'
     exclude 'META-INF/proguard/**'
     exclude 'module-info.class'

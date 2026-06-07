@@ -25,9 +25,12 @@ import com.loontail.network.core.relay.RelayManager;
 import com.loontail.network.core.session.NetworkSessionManager;
 import com.loontail.network.core.signaling.SignalingClient;
 
+import java.io.InputStream;
 import java.lang.instrument.Instrumentation;
 import java.net.http.HttpClient;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -35,6 +38,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.jar.JarFile;
 
 /**
  * Java Agent entry point for the Loontail Minecraft Network.
@@ -69,7 +73,43 @@ public final class LoontailNetworkAgent {
      * it would install nothing on already-loaded classes — so there is no {@code agentmain}.
      */
     public static void premain(String agentArgs, Instrumentation instrumentation) {
+        // The hook bridge (com.loontail.bridge.*) ships ONLY as a nested jar and is NOT on the agent's
+        // app/system classpath, so it must be appended to the bootstrap classloader before any
+        // com.loontail.bridge class is referenced. The bootstrap loader is the shared parent of every
+        // classloader (the app loader on vanilla, Knot on Fabric/Quilt, FML on NeoForge), so the
+        // injected INVOKESTATIC resolves the single bootstrap-defined LoontailHooks under each loader's
+        // isolated game classloader via parent delegation.
+        if (instrumentation != null) {
+            exposeHookBridgeToBootstrap(instrumentation);
+        }
         start(agentArgs, instrumentation);
+    }
+
+    /**
+     * Append the bundled {@code loontail-bridge.jar} (the {@code java.base}-only hook bridge) to the
+     * bootstrap classloader. Best-effort and {@link System#out}-only, so no {@code com.loontail.bridge}
+     * class loads before the bridge is on the bootstrap loader. On failure the agent degrades to
+     * safe-mode when {@code LoontailHooks} later fails to resolve in {@code setupUi} — before any
+     * transformer is registered, so the game is never left with a dangling, uncallable hook.
+     */
+    private static void exposeHookBridgeToBootstrap(Instrumentation instrumentation) {
+        try (InputStream bridge =
+                LoontailNetworkAgent.class.getResourceAsStream("/loontail/network/loontail-bridge.jar")) {
+            if (bridge == null) {
+                System.out.println("[LoontailNetwork] hook bridge jar not bundled - the in-game UI will "
+                        + "be unavailable");
+                return;
+            }
+            Path tmp = Files.createTempFile("loontail-bridge", ".jar");
+            tmp.toFile().deleteOnExit();
+            Files.copy(bridge, tmp, StandardCopyOption.REPLACE_EXISTING);
+            instrumentation.appendToBootstrapClassLoaderSearch(new JarFile(tmp.toFile()));
+            System.out.println("[LoontailNetwork] hook bridge appended to the bootstrap classloader ("
+                    + tmp + ")");
+        } catch (Exception failure) {
+            System.out.println("[LoontailNetwork] could not append the hook bridge to the bootstrap "
+                    + "classloader: " + failure);
+        }
     }
 
     private static synchronized void start(String agentArgs, Instrumentation instrumentation) {
@@ -143,16 +183,11 @@ public final class LoontailNetworkAgent {
             // The detected mod loader picks the runtime naming namespace: NeoForge runs Mojmap
             // (identity, no client.txt), vanilla uses the obfuscated client.txt table.
             Loader loader = LoaderDetector.detect();
-            // Fabric/Quilt overlay is gated off pending two unfinished pieces (see docs/refactor):
-            // (1) the hook bridge isn't reachable from the isolating Knot classloader yet, so the
-            // injected INVOKESTATIC crashes the game; (2) client.txt's official names don't match the
-            // intermediary mappings' official namespace, so the render hook can't resolve. The network
-            // features work under Fabric regardless; only the in-game overlay is disabled for now.
-            if (loader == Loader.FABRIC || loader == Loader.QUILT) {
-                AgentLog.AGENT.warn("In-game overlay not yet supported under " + loader.displayName()
-                        + " — disabling it (network features still work). See Phase 4 follow-ups.");
-                return disabled();
-            }
+            // The detected mod loader picks the runtime naming namespace: NeoForge runs Mojmap
+            // (identity, no client.txt), Fabric/Quilt run intermediary, vanilla uses the obfuscated
+            // client.txt table. All loaders are now served from this one agent jar — the hook bridge is
+            // resolved from the bootstrap classloader (see premain), so the injected INVOKESTATIC links
+            // under each loader's isolated game classloader.
             MappingProvider.Loaded loaded =
                     MappingProvider.loadCached(gameDirPath, version, profile.mappedClasses(), loader);
             if (!loaded.usable()) {
@@ -160,19 +195,20 @@ public final class LoontailNetworkAgent {
                 return disabled();
             }
             LoaderNaming mappings = loaded.table();
-            // Defer Hooks.targets to the first transform: under Fabric/Quilt the intermediary names
-            // come from the loader's mapping resolver, which is not usable yet at premain (it boots
-            // with the game). The transformer retries until it is ready — still before Screen loads.
-            instrumentation.addTransformer(
-                    new ScreenTransformer(() -> Hooks.targets(mappings, profile.hooks())), false);
             MinecraftBridge bridge = new MinecraftBridge(profile, mappings);
             NetworkOverlay overlay = new NetworkOverlay(bridge);
-            // Bridge-init is owned by the hook dispatcher: it binds at the first render-enter using
-            // Minecraft's own loader, so the overlay no longer drives tryInit from the render frame. The
-            // dispatcher (app-side, uses java.net.http via the controllers) is published into the
-            // bootstrap-visible LoontailHooks through the HookSink interface.
+            // Publish the dispatcher into the bootstrap-resident LoontailHooks BEFORE registering the
+            // transformer. This forces LoontailHooks to resolve now (from the bootstrap loader); if the
+            // bridge could not be appended the agent degrades to safe-mode HERE, rather than registering
+            // a transformer whose injected INVOKESTATIC would later crash the game. Bridge-init is owned
+            // by the dispatcher: it binds at the first render-enter using Minecraft's own loader.
             LoontailHooks.setSink(new HookDispatcher(overlay, bridge));
-            AgentLog.AGENT.info("In-game UI enabled via " + profile.id()
+            // Defer Hooks.targets to the first transform: under Fabric/Quilt the intermediary names come
+            // from the loader's mapping resolver, which is not usable yet at premain (it boots with the
+            // game). The transformer retries until it is ready — still before Screen loads.
+            instrumentation.addTransformer(
+                    new ScreenTransformer(() -> Hooks.targets(mappings, profile.hooks())), false);
+            AgentLog.AGENT.info("In-game UI enabled via " + profile.id() + " on " + loader.displayName()
                     + " (Minecraft Screen instrumentation registered)");
             return new Setup(overlay, bridge);
         } catch (Throwable failure) {

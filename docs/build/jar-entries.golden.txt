@@ -2,9 +2,6 @@ META-INF/
 META-INF/MANIFEST.MF
 com/
 com/loontail/
-com/loontail/bridge/
-com/loontail/bridge/HookSink.class
-com/loontail/bridge/LoontailHooks.class
 com/loontail/network/
 com/loontail/network/agent/
 com/loontail/network/agent/AgentArgs.class
@@ -460,3 +457,4 @@ loontail/network/icons/settings.png
 loontail/network/lang/
 loontail/network/lang/en_us.json
 loontail/network/lang/ru_ru.json
+loontail/network/loontail-bridge.jar
