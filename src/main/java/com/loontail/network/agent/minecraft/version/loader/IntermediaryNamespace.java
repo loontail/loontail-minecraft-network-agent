@@ -24,9 +24,11 @@ import com.loontail.network.agent.minecraft.MappingTable;
  *
  * <p><strong>Throw-on-unmapped ({@link LoaderNaming}).</strong> Leg 1 throws {@link IllegalStateException}
  * for a non-Minecraft name (so the caller falls back to a real library/JDK name). Leg 2 returns its input
- * unchanged on a miss; this class detects that equality and throws, so a Minecraft name that the
- * intermediary mappings don't carry is reported as unmapped rather than silently mis-resolved. A resolver
- * that is not ready yet (premain timing) surfaces as {@link MappingResolverNotReadyException}.
+ * unchanged on a miss. For methods and fields the intermediary always renames, so an unchanged result
+ * signals unmapped and this class throws. For classes an unchanged result is ambiguous — Fabric leaves
+ * some {@code net.minecraft.*} classes unobfuscated (identity-mapped), so a Minecraft class equal to its
+ * own official name is accepted as a valid identity mapping rather than rejected. A resolver that is not
+ * ready yet (premain timing) surfaces as {@link MappingResolverNotReadyException}.
  */
 public final class IntermediaryNamespace implements LoaderNaming {
 
@@ -47,13 +49,13 @@ public final class IntermediaryNamespace implements LoaderNaming {
 
     @Override
     public String runtimeClass(String mojClass) {
+        // Leg 1 throws for a non-Minecraft type, so anything reaching the resolver is a Minecraft class.
+        // Fabric leaves some net.minecraft.* classes unobfuscated (e.g. MinecraftServer, whose
+        // intermediary name IS net/minecraft/server/MinecraftServer); the resolver returns those
+        // unchanged. That identity is a VALID mapping, not a miss — unlike methods/fields, which the
+        // intermediary always renames, so an unchanged member there still signals unmapped.
         String obf = official.runtimeClass(mojClass);
-        String intermediary = resolver.mapClassName(OFFICIAL, obf);
-        if (intermediary.equals(obf)) {
-            throw new IllegalStateException("unmapped intermediary class: " + mojClass + " (official "
-                    + obf + ")");
-        }
-        return intermediary;
+        return resolver.mapClassName(OFFICIAL, obf);
     }
 
     @Override

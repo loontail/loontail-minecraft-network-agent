@@ -72,7 +72,6 @@ public class Profile_1_20_2 implements VersionProfile {
     protected static final String FACE_RENDERER = "net.minecraft.client.gui.components.PlayerFaceRenderer";
     protected static final String PLAYER_SKIN = "net.minecraft.client.resources.PlayerSkin";
     protected static final String GAME_PROFILE = "com.mojang.authlib.GameProfile";
-    protected static final String INTEGRATED_SERVER_CLASS = "net.minecraft.client.server.IntegratedServer";
     protected static final String MINECRAFT_SERVER = "net.minecraft.server.MinecraftServer";
     protected static final String GAME_TYPE = "net.minecraft.world.level.GameType";
     protected static final String PLAYER_LIST = "net.minecraft.server.players.PlayerList";
@@ -251,10 +250,14 @@ public class Profile_1_20_2 implements VersionProfile {
                 method(MemberRef.MINECRAFT_CONNECTION, INTEGRATED_SERVER, MINECRAFT, "getConnection()"),
                 field(MemberRef.MINECRAFT_LEVEL, INTEGRATED_SERVER, MINECRAFT, "level"),
                 field(MemberRef.MINECRAFT_PLAYER, INTEGRATED_SERVER, MINECRAFT, "player"),
-                method(MemberRef.SERVER_IS_PUBLISHED, INTEGRATED_SERVER, INTEGRATED_SERVER_CLASS,
+                // isPublished/getPort/publishServer are declared on MinecraftServer (IntegratedServer
+                // only inherits them); Mojang's client.txt and Fabric's intermediary both record them
+                // there, so the name MUST be looked up on MinecraftServer, not the IntegratedServer
+                // subclass — the reflective resolver still invokes them on the IntegratedServer instance.
+                method(MemberRef.SERVER_IS_PUBLISHED, INTEGRATED_SERVER, MINECRAFT_SERVER,
                         "isPublished()"),
-                method(MemberRef.SERVER_GET_PORT, INTEGRATED_SERVER, INTEGRATED_SERVER_CLASS, "getPort()"),
-                method(MemberRef.SERVER_PUBLISH, INTEGRATED_SERVER, INTEGRATED_SERVER_CLASS,
+                method(MemberRef.SERVER_GET_PORT, INTEGRATED_SERVER, MINECRAFT_SERVER, "getPort()"),
+                method(MemberRef.SERVER_PUBLISH, INTEGRATED_SERVER, MINECRAFT_SERVER,
                         "publishServer(" + GAME_TYPE + ",boolean,int)"),
                 method(MemberRef.SERVER_DEFAULT_GAME_TYPE, INTEGRATED_SERVER, MINECRAFT_SERVER,
                         "getDefaultGameType()"),

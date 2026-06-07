@@ -80,15 +80,19 @@ class IntermediaryNamespaceTest {
     @Test
     void unmappedNamesAndUnreadyResolverThrow() throws IOException {
         withTable(table -> {
-            FakeResolver fake = new FakeResolver(); // empty: every official name is a miss
+            FakeResolver fake = new FakeResolver(); // empty: every official name is echoed
             IntermediaryNamespace ns = new IntermediaryNamespace(table, fake);
 
-            // A Minecraft name present in client.txt but absent from the intermediary mappings (the
-            // resolver echoes the input) is reported as unmapped, never silently mis-resolved.
-            assertThrows(IllegalStateException.class, () -> ns.runtimeClass(FONT),
-                    "intermediary miss on a known class throws");
+            // A class the resolver echoes is accepted as identity-mapped: Fabric leaves some
+            // net.minecraft.* classes unobfuscated, so an unchanged class name is a valid mapping.
+            assertEquals("fab", ns.runtimeClass(FONT),
+                    "an echoed (identity) class is accepted, not rejected");
+            // Methods and fields are always renamed by the intermediary, so an echoed member name still
+            // signals unmapped and throws — never silently mis-resolved.
             assertThrows(IllegalStateException.class, () -> ns.runtimeField(MINECRAFT, "font"),
                     "intermediary miss on a known field throws");
+            assertThrows(IllegalStateException.class, () -> ns.runtimeMethod(MINECRAFT, "getInstance()"),
+                    "intermediary miss on a known method throws");
 
             // A non-Minecraft name fails the official leg first (so the caller falls back to the real name).
             assertThrows(IllegalStateException.class, () -> ns.runtimeClass("net.minecraft.Nope"),
