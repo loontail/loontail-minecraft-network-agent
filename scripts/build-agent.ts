@@ -64,7 +64,7 @@ const manifest = path.join(AGENT_DIR, 'build', 'agent-manifest.mf');
 writeFileSync(
   manifest,
   `Manifest-Version: 1.0
-Premain-Class: com.loontail.network.agent.LoontailNetworkAgent
+Premain-Class: com.loontail.network.agent.AgentPremain
 Can-Redefine-Classes: false
 Can-Retransform-Classes: false
 Implementation-Title: Loontail Minecraft Network Agent

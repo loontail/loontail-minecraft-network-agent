@@ -38,9 +38,12 @@ class ManifestPurityTest {
 
     @Test
     void premainClassIsSet() {
+        // AgentPremain is the thin shim that appends the bootstrap hook bridge BEFORE loading
+        // LoontailNetworkAgent (which references the bridge); see AgentPremain for why it must be a
+        // separate, bridge-free Premain-Class.
         String value = manifest.getMainAttributes().getValue("Premain-Class");
-        assertEquals("com.loontail.network.agent.LoontailNetworkAgent", value,
-                "Premain-Class must be set to LoontailNetworkAgent");
+        assertEquals("com.loontail.network.agent.AgentPremain", value,
+                "Premain-Class must be set to AgentPremain");
     }
 
     @Test

@@ -25,12 +25,9 @@ import com.loontail.network.core.relay.RelayManager;
 import com.loontail.network.core.session.NetworkSessionManager;
 import com.loontail.network.core.signaling.SignalingClient;
 
-import java.io.InputStream;
 import java.lang.instrument.Instrumentation;
 import java.net.http.HttpClient;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -38,7 +35,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.jar.JarFile;
 
 /**
  * Java Agent entry point for the Loontail Minecraft Network.
@@ -72,44 +68,13 @@ public final class LoontailNetworkAgent {
      * classes load. Late dynamic attach ({@code agentmain}) is intentionally unsupported —
      * it would install nothing on already-loaded classes — so there is no {@code agentmain}.
      */
-    public static void premain(String agentArgs, Instrumentation instrumentation) {
-        // The hook bridge (com.loontail.bridge.*) ships ONLY as a nested jar and is NOT on the agent's
-        // app/system classpath, so it must be appended to the bootstrap classloader before any
-        // com.loontail.bridge class is referenced. The bootstrap loader is the shared parent of every
-        // classloader (the app loader on vanilla, Knot on Fabric/Quilt, FML on NeoForge), so the
-        // injected INVOKESTATIC resolves the single bootstrap-defined LoontailHooks under each loader's
-        // isolated game classloader via parent delegation.
-        if (instrumentation != null) {
-            exposeHookBridgeToBootstrap(instrumentation);
-        }
-        start(agentArgs, instrumentation);
-    }
-
     /**
-     * Append the bundled {@code loontail-bridge.jar} (the {@code java.base}-only hook bridge) to the
-     * bootstrap classloader. Best-effort and {@link System#out}-only, so no {@code com.loontail.bridge}
-     * class loads before the bridge is on the bootstrap loader. On failure the agent degrades to
-     * safe-mode when {@code LoontailHooks} later fails to resolve in {@code setupUi} — before any
-     * transformer is registered, so the game is never left with a dangling, uncallable hook.
+     * Entry point invoked by {@link AgentPremain} <em>after</em> the hook bridge has been appended to
+     * the bootstrap classloader. Not the manifest Premain-Class: this class references the bridge (via
+     * {@code setupUi}), so it must only be loaded once the bridge is resolvable — see {@link AgentPremain}.
      */
-    private static void exposeHookBridgeToBootstrap(Instrumentation instrumentation) {
-        try (InputStream bridge =
-                LoontailNetworkAgent.class.getResourceAsStream("/loontail/network/loontail-bridge.jar")) {
-            if (bridge == null) {
-                System.out.println("[LoontailNetwork] hook bridge jar not bundled - the in-game UI will "
-                        + "be unavailable");
-                return;
-            }
-            Path tmp = Files.createTempFile("loontail-bridge", ".jar");
-            tmp.toFile().deleteOnExit();
-            Files.copy(bridge, tmp, StandardCopyOption.REPLACE_EXISTING);
-            instrumentation.appendToBootstrapClassLoaderSearch(new JarFile(tmp.toFile()));
-            System.out.println("[LoontailNetwork] hook bridge appended to the bootstrap classloader ("
-                    + tmp + ")");
-        } catch (Exception failure) {
-            System.out.println("[LoontailNetwork] could not append the hook bridge to the bootstrap "
-                    + "classloader: " + failure);
-        }
+    public static void premain(String agentArgs, Instrumentation instrumentation) {
+        start(agentArgs, instrumentation);
     }
 
     private static synchronized void start(String agentArgs, Instrumentation instrumentation) {
